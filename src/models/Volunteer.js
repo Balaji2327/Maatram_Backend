@@ -21,7 +21,14 @@ class VolunteerModel {
       designation: volunteerData.designation || null,
       batch: volunteerData.batch || null,
       skills: volunteerData.skills || "General Volunteering",
-      registered_at: new Date().toISOString(),
+      available_for_physical: volunteerData.available_for_physical ?? volunteerData.availableForPhysical ?? true,
+      base_district: (volunteerData.base_district || volunteerData.baseDistrict || "").trim(),
+      covered_locations: (volunteerData.covered_locations || volunteerData.coveredLocations || "").trim(),
+      pincode: (volunteerData.pincode || "").trim(),
+      available_days: volunteerData.available_days || volunteerData.availableDays || "Weekends (Sat-Sun)",
+      available_time_slot: volunteerData.available_time_slot || volunteerData.availableTimeSlot || "Flexible",
+      availability_updated_at: new Date().toISOString(),
+      registered_at: volunteerData.registered_at || new Date().toISOString(),
     };
 
     // 1. Save directly to Supabase Auth user_metadata
@@ -149,6 +156,55 @@ class VolunteerModel {
     }
 
     return null;
+  }
+
+  static async updateAvailability(email, availabilityData) {
+    const cleanEmail = (email || "").trim().toLowerCase();
+    if (!cleanEmail) {
+      throw new Error("Volunteer email is required to update availability");
+    }
+
+    const existing = await this.getByEmail(cleanEmail);
+    const merged = {
+      ...(existing || {}),
+      email: cleanEmail,
+      name: availabilityData.name || existing?.name || "Volunteer",
+      role: availabilityData.role || existing?.role || "student",
+      available_for_physical:
+        availabilityData.available_for_physical ??
+        availabilityData.availableForPhysical ??
+        existing?.available_for_physical ??
+        true,
+      base_district:
+        availabilityData.base_district !== undefined
+          ? String(availabilityData.base_district).trim()
+          : availabilityData.baseDistrict !== undefined
+          ? String(availabilityData.baseDistrict).trim()
+          : existing?.base_district || "",
+      covered_locations:
+        availabilityData.covered_locations !== undefined
+          ? String(availabilityData.covered_locations).trim()
+          : availabilityData.coveredLocations !== undefined
+          ? String(availabilityData.coveredLocations).trim()
+          : existing?.covered_locations || "",
+      pincode:
+        availabilityData.pincode !== undefined
+          ? String(availabilityData.pincode).trim()
+          : existing?.pincode || "",
+      available_days:
+        availabilityData.available_days ||
+        availabilityData.availableDays ||
+        existing?.available_days ||
+        "Weekends (Sat-Sun)",
+      available_time_slot:
+        availabilityData.available_time_slot ||
+        availabilityData.availableTimeSlot ||
+        existing?.available_time_slot ||
+        "Flexible",
+      availability_updated_at: new Date().toISOString(),
+    };
+
+    return this.register(merged);
   }
 }
 

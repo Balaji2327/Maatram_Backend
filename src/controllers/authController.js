@@ -431,9 +431,12 @@ async function passwordLogin(req, res, membersOnly) {
 
     if (error) {
       console.warn("Supabase signInWithPassword failed:", error.message);
-      return res.status(400).json({
+      const isNetworkError = /fetch failed|network|timeout|ECONN|ENOTFOUND/i.test(error.message || "");
+      return res.status(isNetworkError ? 503 : 400).json({
         success: false,
-        message: "Invalid email or password. Please verify and try again.",
+        message: isNetworkError
+          ? "Unable to reach the authentication server. Please check your internet connection and try again."
+          : "Invalid email or password. Please verify and try again.",
         error: error.message,
       });
     }

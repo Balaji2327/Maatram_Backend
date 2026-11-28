@@ -38,7 +38,9 @@ function requireSignedAdmin(req, res, next) {
 router.patch("/applications/:id/status", requireSignedAdmin, adminController.updateApplicationStatus);
 router.patch("/applications/:id/assign-volunteer", adminController.assignVolunteer);
 router.patch("/applications/:id/volunteer-suggestion", adminController.updateVolunteerSuggestion);
-router.post("/applications/:id/suggestion-transcript/:phase", authenticateToken,
+router.patch("/applications/:id/video-interview-suggestion", requireSignedAdmin, adminController.saveVideoInterviewSuggestion);
+router.post("/applications/:id/suggestion-transcript/:phase", (req, res, next) =>
+  req.params.phase === "video" ? requireSignedAdmin(req, res, next) : authenticateToken(req, res, next),
   express.raw({ type: ["audio/webm", "audio/ogg", "audio/mp4"], limit: "3mb" }),
   require("../controllers/suggestionTranscript"));
 router.post("/applications/bulk-volunteer-suggestions", adminController.bulkUpdateVolunteerSuggestions);
@@ -75,6 +77,7 @@ router.get("/events/:id/assignments", adminController.getEventAssignments);
 
 // Volunteer Registration & Status
 router.post("/volunteers/register", adminController.registerVolunteer);
+router.patch("/volunteers/availability", adminController.updateVolunteerAvailability);
 router.get("/volunteers/list", adminController.getRegisteredVolunteers);
 router.get("/volunteers/status/:email", adminController.checkVolunteerStatus);
 

@@ -1018,7 +1018,36 @@ async function deleteApplication(req, res) {
   }
 }
 
+async function saveVideoInterviewSuggestion(req, res) {
+  const suggestion = req.body?.suggestion;
+  if (typeof suggestion !== "string" || !suggestion.trim()) {
+    return res.status(400).json({ success: false, message: "Enter a video interview suggestion." });
+  }
+  try {
+    const existing = await ApplicationModel.findById(req.params.id);
+    if (!existing) return res.status(404).json({ success: false, message: "Application not found." });
+    if (!ApplicationModel.isVideoInterviewActive(existing)) {
+      return res.status(409).json({ success: false, message: "The video interview is no longer active." });
+    }
+    let remarks = existing.additional_remarks || {};
+    if (typeof remarks === "string") {
+      try { remarks = JSON.parse(remarks); }
+      catch { remarks = { customRemarks: remarks }; }
+    }
+    const saved = suggestion.trim();
+    const data = await ApplicationModel.update(req.params.id, {
+      additional_remarks: { ...remarks, video_volunteer_suggestion: saved },
+    }, existing.updated_at);
+    if (!data) return res.status(409).json({ success: false, message: "The application changed. Reopen it and try again." });
+    return res.json({ success: true, data: { video_volunteer_suggestion: saved } });
+  } catch (error) {
+    console.error("saveVideoInterviewSuggestion:", error.message);
+    return res.status(500).json({ success: false, message: "Unable to save the video interview suggestion." });
+  }
+}
+
 module.exports = {
+  saveVideoInterviewSuggestion,
   getAllApplications,
   getApplicationById,
   updateApplicationStatus,

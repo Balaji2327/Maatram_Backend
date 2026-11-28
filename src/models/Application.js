@@ -27,6 +27,10 @@ function admissionRecord(row) {
 }
 
 class ApplicationModel {
+  static isVideoInterviewActive(application) {
+    return ["physical_verification_done", "home_visit_done", "video_interview_in_progress"].includes(application?.status);
+  }
+
   static async findByUserId(userId) {
     const { data, error } = await supabaseAdmin
       .from("applications")

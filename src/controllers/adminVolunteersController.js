@@ -7,7 +7,25 @@ const { VolunteerModel } = require("../models/Volunteer");
  */
 async function registerVolunteer(req, res) {
   try {
-    const { email, name, role, phone, college, department, year_of_study, company, designation, batch, skills } = req.body;
+    const {
+      email,
+      name,
+      role,
+      phone,
+      college,
+      department,
+      year_of_study,
+      company,
+      designation,
+      batch,
+      skills,
+      available_for_physical,
+      base_district,
+      covered_locations,
+      pincode,
+      available_days,
+      available_time_slot,
+    } = req.body;
 
     if (!email || !name) {
       return res.status(400).json({
@@ -28,6 +46,12 @@ async function registerVolunteer(req, res) {
       designation,
       batch,
       skills,
+      available_for_physical,
+      base_district,
+      covered_locations,
+      pincode,
+      available_days,
+      available_time_slot,
     });
 
     return res.status(201).json({
@@ -89,8 +113,60 @@ async function checkVolunteerStatus(req, res) {
   }
 }
 
+/**
+ * @controller  updateVolunteerAvailability
+ * @route       PATCH /admin/volunteers/availability
+ * @desc        Update volunteer's physical verification location & availability
+ */
+async function updateVolunteerAvailability(req, res) {
+  try {
+    const {
+      email,
+      name,
+      role,
+      available_for_physical,
+      base_district,
+      covered_locations,
+      pincode,
+      available_days,
+      available_time_slot,
+    } = req.body;
+
+    if (!email) {
+      return res.status(400).json({
+        success: false,
+        message: "Volunteer email is required to update availability.",
+      });
+    }
+
+    const updated = await VolunteerModel.updateAvailability(email, {
+      name,
+      role,
+      available_for_physical,
+      base_district,
+      covered_locations,
+      pincode,
+      available_days,
+      available_time_slot,
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: "Physical verification availability & location updated.",
+      data: updated,
+    });
+  } catch (err) {
+    console.error("updateVolunteerAvailability error:", err);
+    return res.status(500).json({
+      success: false,
+      message: err.message || "Server error updating volunteer availability",
+    });
+  }
+}
+
 module.exports = {
   registerVolunteer,
   getRegisteredVolunteers,
   checkVolunteerStatus,
+  updateVolunteerAvailability,
 };
