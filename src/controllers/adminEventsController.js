@@ -9,7 +9,13 @@ async function volunteerNotice(body, event) {
     return { message: "Volunteer email is off.", emailBroadcast: { dispatched: false, sentCount: 0 } };
   }
   try {
-    const volunteers = await VolunteerModel.getAll();
+    const allVolunteers = await VolunteerModel.getAll();
+    const audience = event?.volunteer_audience || "all";
+    const volunteers = audience === "alumni"
+      ? allVolunteers.filter((v) => String(v.role || "").toLowerCase() === "alumni")
+      : audience === "student"
+        ? allVolunteers.filter((v) => String(v.role || "").toLowerCase() !== "alumni")
+        : allVolunteers;
     const result = await EmailService.sendEventNotificationToVolunteers(event, volunteers);
     return {
       message: volunteers.length
@@ -71,6 +77,8 @@ async function createEvent(req, res) {
       status,
       // Volunteer event specific fields
       mode,
+      volunteerAudience,
+      volunteer_audience,
       studentVolunteersNeeded,
       student_volunteers_needed,
       alumniVolunteersNeeded,
@@ -112,6 +120,8 @@ async function createEvent(req, res) {
       s3BannerKey = await StorageService.uploadMedia(imageUrl, "events", "event_banner");
     }
 
+    const eventAudienceRaw = String(volunteerAudience || volunteer_audience || "all").toLowerCase();
+    const eventAudience = ["alumni", "student"].includes(eventAudienceRaw) ? eventAudienceRaw : "all";
     const eventRecord = await EventModel.create({
       title: eventTitle,
       description: eventDescription,
@@ -123,8 +133,9 @@ async function createEvent(req, res) {
       image_url: s3BannerKey || null,
       status: status || "upcoming",
       mode: eventMode,
-      student_volunteers_needed: sCount,
-      alumni_volunteers_needed: aCount,
+      volunteer_audience: eventAudience,
+      student_volunteers_needed: eventAudience === "alumni" ? 0 : sCount,
+      alumni_volunteers_needed: eventAudience === "student" ? 0 : aCount,
       task_to_complete: eventTask,
       duration: eventDuration,
       start_time: sTime,
@@ -174,12 +185,15 @@ async function updateEvent(req, res) {
       s3BannerKey = await StorageService.uploadMedia(imageUrl, "events", "event_banner");
     }
 
+    const eventAudienceRaw = String(req.body.volunteerAudience || req.body.volunteer_audience || "").toLowerCase();
+    const eventAudience = ["alumni", "student", "all"].includes(eventAudienceRaw) ? eventAudienceRaw : undefined;
     const updates = {
       title: title?.trim(),
       description: description?.trim(),
       mode: req.body.mode,
-      student_volunteers_needed: req.body.studentVolunteersNeeded,
-      alumni_volunteers_needed: req.body.alumniVolunteersNeeded,
+      ...(eventAudience ? { volunteer_audience: eventAudience } : {}),
+      student_volunteers_needed: eventAudience === "alumni" ? 0 : req.body.studentVolunteersNeeded,
+      alumni_volunteers_needed: eventAudience === "student" ? 0 : req.body.alumniVolunteersNeeded,
       task_to_complete: req.body.taskToComplete,
       duration: req.body.duration,
       eligible_years: req.body.eligibleYears,

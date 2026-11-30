@@ -498,6 +498,24 @@ async function deleteAdministrator(req, res) {
   }
 }
 
+async function listPanelistAdmins(req, res) {
+  try {
+    const list = await AdminService.getAll();
+    const subAdmins = (list || [])
+      .filter((a) => String(a.role || "admin").toLowerCase() !== "super_admin")
+      .map((a) => ({
+        id: a.id,
+        name: a.name,
+        email: a.email,
+        role: a.role || "admin",
+      }));
+    return res.status(200).json({ success: true, data: subAdmins });
+  } catch (err) {
+    console.error("listPanelistAdmins error:", err);
+    return res.status(500).json({ success: false, message: "Server error listing sub-admins." });
+  }
+}
+
 module.exports = {
   adminLogin,
   getAdminProfile,
@@ -505,6 +523,7 @@ module.exports = {
   changeEmail,
   toggle2FA,
   listAdministrators,
+  listPanelistAdmins,
   createAdministrator,
   deleteAdministrator,
 };

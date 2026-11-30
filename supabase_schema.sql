@@ -464,6 +464,7 @@ CREATE TABLE IF NOT EXISTS public.events (
     location VARCHAR(255) NOT NULL,
     category VARCHAR(100) DEFAULT 'Workshop',
     target_audience VARCHAR(255),
+    volunteer_audience VARCHAR(50) DEFAULT 'all',
     image_url TEXT,
     status VARCHAR(50) DEFAULT 'upcoming',
     created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
@@ -713,3 +714,30 @@ ALTER TABLE public.applications
     DROP COLUMN IF EXISTS single_parent_status;
 DROP FUNCTION pg_temp.without_financial_background(text);
 COMMIT;
+
+-- =========================================================================
+-- 10. Event Volunteer Audience & Phase 3 Panelists Schema Updates
+-- =========================================================================
+ALTER TABLE public.events
+    ADD COLUMN IF NOT EXISTS volunteer_audience VARCHAR(50) DEFAULT 'all';
+
+ALTER TABLE public.applications
+    ADD COLUMN IF NOT EXISTS panel_subadmin_id UUID,
+    ADD COLUMN IF NOT EXISTS panel_subadmin_name VARCHAR(255),
+    ADD COLUMN IF NOT EXISTS panel_subadmin_email VARCHAR(255),
+    ADD COLUMN IF NOT EXISTS panel_subadmin_suggestion TEXT,
+    ADD COLUMN IF NOT EXISTS panel_subadmin_submitted_at TIMESTAMP WITH TIME ZONE,
+    ADD COLUMN IF NOT EXISTS panel_alumni_1_name VARCHAR(255),
+    ADD COLUMN IF NOT EXISTS panel_alumni_1_email VARCHAR(255),
+    ADD COLUMN IF NOT EXISTS panel_alumni_1_suggestion TEXT,
+    ADD COLUMN IF NOT EXISTS panel_alumni_1_submitted_at TIMESTAMP WITH TIME ZONE,
+    ADD COLUMN IF NOT EXISTS panel_alumni_2_name VARCHAR(255),
+    ADD COLUMN IF NOT EXISTS panel_alumni_2_email VARCHAR(255),
+    ADD COLUMN IF NOT EXISTS panel_alumni_2_suggestion TEXT,
+    ADD COLUMN IF NOT EXISTS panel_alumni_2_submitted_at TIMESTAMP WITH TIME ZONE,
+    ADD COLUMN IF NOT EXISTS panel_event_id UUID,
+    ADD COLUMN IF NOT EXISTS panel_assigned_at TIMESTAMP WITH TIME ZONE,
+    ADD COLUMN IF NOT EXISTS orientation_meet_link TEXT,
+    ADD COLUMN IF NOT EXISTS orientation_start_at TIMESTAMP WITH TIME ZONE,
+    ADD COLUMN IF NOT EXISTS orientation_end_at TIMESTAMP WITH TIME ZONE,
+    ADD COLUMN IF NOT EXISTS orientation_completed_at TIMESTAMP WITH TIME ZONE;

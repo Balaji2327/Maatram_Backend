@@ -1,3 +1,5 @@
+const { supabaseAdmin } = require("../config/supabase");
+const { AdminService } = require("../services/adminService");
 const { mapDbToFormData } = require("./applicationController");
 const { ApplicationModel, admissionStatus, familyAnnualIncome } = require("../models/Application");
 const { StorageService } = require("../services/storageService");
@@ -80,6 +82,67 @@ function displayPhotos(photos) {
   }));
 }
 
+async function autoAdvanceExpiredOrientations() {
+  try {
+    const scheduled = await ApplicationModel.getAll({ status: "orientation_scheduled" });
+    if (!Array.isArray(scheduled) || scheduled.length === 0) return 0;
+
+    const nowMs = Date.now();
+    let advancedCount = 0;
+
+    for (const app of scheduled) {
+      let remarks = app.additional_remarks || {};
+      if (typeof remarks === "string") {
+        try { remarks = JSON.parse(remarks); } catch { remarks = { customRemarks: remarks }; }
+      }
+      const endAtStr = remarks.orientation_end_at || app.orientation_end_at;
+      const endMs = endAtStr ? Date.parse(endAtStr) : NaN;
+      if (!Number.isFinite(endMs) || nowMs < endMs) continue;
+
+      let meetLink = remarks.video_interview_link || remarks.google_meet_link || "";
+      let meetTime = remarks.video_interview_time || "";
+      let meetEventId = remarks.video_interview_event_id || "";
+      if (!meetLink) {
+        try {
+          const meetingResult = await GoogleMeetService.createMeeting({
+            studentName: app.full_name || "Applicant",
+            studentEmail: app.email || "",
+            applicationNumber: app.application_number || "MF-2025-APP",
+          });
+          meetLink = meetingResult?.meetLink || meetingResult?.hangoutLink || "";
+          meetTime = meetingResult?.startTime || "";
+          meetEventId = meetingResult?.eventId || "";
+        } catch {}
+      }
+
+      const updatedRemarks = {
+        ...remarks,
+        orientation_completed_at: new Date(nowMs).toISOString(),
+        ...(meetLink ? { video_interview_link: meetLink, google_meet_link: meetLink } : {}),
+        ...(meetTime ? { video_interview_time: meetTime } : {}),
+        ...(meetEventId ? { video_interview_event_id: meetEventId } : {}),
+      };
+
+      const updated = await ApplicationModel.update(
+        app.id,
+        {
+          status: "video_interview_in_progress",
+          current_stage: "Phase 3: Video Call Interview",
+          stage_status: "Ready for Panel Assignment",
+          additional_remarks: updatedRemarks,
+        },
+        app.updated_at
+      );
+      if (updated) advancedCount++;
+    }
+
+    return advancedCount;
+  } catch (err) {
+    console.warn("autoAdvanceExpiredOrientations error:", err.message);
+    return 0;
+  }
+}
+
 /**
  * @controller  getAllApplications
  * @route       GET /admin/applications
@@ -87,6 +150,7 @@ function displayPhotos(photos) {
  */
 async function getAllApplications(req, res) {
   try {
+    await autoAdvanceExpiredOrientations();
     const { status, search, district } = req.query;
 
     const rawApplications = await ApplicationModel.getAll({ status, district });
@@ -166,21 +230,47 @@ async function getAllApplications(req, res) {
         furniture: resolvedPhotos.furniture,
         with_student: resolvedPhotos.with_student,
         backward: resolvedPhotos.backward,
-        // Video Interview details
+        // Orientation & Video Interview details
+        orientation_meet_link: ext.orientation_meet_link || app.orientation_meet_link || "",
+        orientation_start_at: ext.orientation_start_at || app.orientation_start_at || "",
+        orientation_end_at: ext.orientation_end_at || app.orientation_end_at || "",
+        orientation_completed_at: ext.orientation_completed_at || app.orientation_completed_at || "",
+        // Video Interview & Phase 3 Panelists details
         video_interview_link: ext.video_interview_link || ext.google_meet_link || ext.meet_link || "",
         video_interview_time: ext.video_interview_time || "",
         video_interview_event_id: ext.video_interview_event_id || "",
+        panel_subadmin_id: ext.panel_subadmin_id || "",
+        panel_subadmin_name: ext.panel_subadmin_name || "",
+        panel_subadmin_email: ext.panel_subadmin_email || "",
+        panel_subadmin_suggestion: ext.panel_subadmin_suggestion || "",
+        panel_subadmin_submitted_at: ext.panel_subadmin_submitted_at || "",
+        panel_alumni_1_name: ext.panel_alumni_1_name || "",
+        panel_alumni_1_email: ext.panel_alumni_1_email || "",
+        panel_alumni_1_suggestion: ext.panel_alumni_1_suggestion || "",
+        panel_alumni_1_submitted_at: ext.panel_alumni_1_submitted_at || "",
+        panel_alumni_2_name: ext.panel_alumni_2_name || "",
+        panel_alumni_2_email: ext.panel_alumni_2_email || "",
+        panel_alumni_2_suggestion: ext.panel_alumni_2_suggestion || "",
+        panel_alumni_2_submitted_at: ext.panel_alumni_2_submitted_at || "",
+        panel_event_id: ext.panel_event_id || "",
+        panel_assigned_at: ext.panel_assigned_at || "",
         // Resolved Media / Document URLs
         studentPhoto: StorageService.getMediaUrl(ext.studentPhoto || app.student_photo || ""),
         document10thMarksheet: StorageService.getMediaUrl(app.document_10th_marksheet || ""),
         document12thMarksheet: StorageService.getMediaUrl(app.document_12th_marksheet || ""),
         documentAadhaarCard: StorageService.getMediaUrl(app.document_aadhaar_card || ""),
+        admission_document_url: StorageService.getMediaUrl(ext.admission_document_key || ""),
       };
     });
 
     if (req.user && !req.admin) {
       const email = req.user.email?.toLowerCase();
-      filtered = filtered.filter(app => email && [app.tele_volunteer_email, app.physical_volunteer_email].some(value => value?.toLowerCase() === email));
+      filtered = filtered.filter(app => email && [
+        app.tele_volunteer_email,
+        app.physical_volunteer_email,
+        app.panel_alumni_1_email,
+        app.panel_alumni_2_email,
+      ].some(value => value?.toLowerCase() === email));
     }
 
     // Search query filter (Name, Email, Mobile, Application Number, District)
@@ -240,6 +330,7 @@ async function getAllApplications(req, res) {
  */
 async function getApplicationById(req, res) {
   try {
+    await autoAdvanceExpiredOrientations();
     const { id } = req.params;
     const application = await ApplicationModel.findById(id);
 
@@ -292,15 +383,36 @@ async function getApplicationById(req, res) {
         furniture: resolvedPhotos.furniture,
         with_student: resolvedPhotos.with_student,
         backward: resolvedPhotos.backward,
-        // Video Interview details
+        // Orientation & Video Interview details
+        orientation_meet_link: ext.orientation_meet_link || app.orientation_meet_link || "",
+        orientation_start_at: ext.orientation_start_at || app.orientation_start_at || "",
+        orientation_end_at: ext.orientation_end_at || app.orientation_end_at || "",
+        orientation_completed_at: ext.orientation_completed_at || app.orientation_completed_at || "",
+        // Video Interview & Phase 3 Panelists details
         video_interview_link: ext.video_interview_link || ext.google_meet_link || ext.meet_link || "",
         video_interview_time: ext.video_interview_time || "",
         video_interview_event_id: ext.video_interview_event_id || "",
+        panel_subadmin_id: ext.panel_subadmin_id || "",
+        panel_subadmin_name: ext.panel_subadmin_name || "",
+        panel_subadmin_email: ext.panel_subadmin_email || "",
+        panel_subadmin_suggestion: ext.panel_subadmin_suggestion || "",
+        panel_subadmin_submitted_at: ext.panel_subadmin_submitted_at || "",
+        panel_alumni_1_name: ext.panel_alumni_1_name || "",
+        panel_alumni_1_email: ext.panel_alumni_1_email || "",
+        panel_alumni_1_suggestion: ext.panel_alumni_1_suggestion || "",
+        panel_alumni_1_submitted_at: ext.panel_alumni_1_submitted_at || "",
+        panel_alumni_2_name: ext.panel_alumni_2_name || "",
+        panel_alumni_2_email: ext.panel_alumni_2_email || "",
+        panel_alumni_2_suggestion: ext.panel_alumni_2_suggestion || "",
+        panel_alumni_2_submitted_at: ext.panel_alumni_2_submitted_at || "",
+        panel_event_id: ext.panel_event_id || "",
+        panel_assigned_at: ext.panel_assigned_at || "",
         // Resolved Media / Document URLs
         studentPhoto: StorageService.getMediaUrl(ext.studentPhoto || application.student_photo || ""),
         document10thMarksheet: StorageService.getMediaUrl(application.document_10th_marksheet || ""),
         document12thMarksheet: StorageService.getMediaUrl(application.document_12th_marksheet || ""),
         documentAadhaarCard: StorageService.getMediaUrl(application.document_aadhaar_card || ""),
+        admission_document_url: StorageService.getMediaUrl(ext.admission_document_key || ""),
       },
     });
   } catch (err) {
@@ -333,6 +445,7 @@ async function updateApplicationStatus(req, res) {
       "physical_verification_in_progress",
       "physical_verification_done",
       "home_visit_done",
+      "orientation_scheduled",
       "video_interview_in_progress",
       "video_interview_done",
       "shortlisted",
@@ -364,7 +477,7 @@ async function updateApplicationStatus(req, res) {
     const phaseOf = value => [
       ["submitted", "under_review"],
       ["telephonic_done", "televerification_done", "physical_verification_in_progress"],
-      ["physical_verification_done", "home_visit_done", "video_interview_in_progress"],
+      ["physical_verification_done", "home_visit_done", "orientation_scheduled", "video_interview_in_progress"],
       ["video_interview_done", "shortlisted", "direct_interview_in_progress"],
       ["direct_interview_done", "selected"]
     ].findIndex(group => group.includes(value));
@@ -413,7 +526,10 @@ async function updateApplicationStatus(req, res) {
       stage_status = "Physical Verification In Progress";
     } else if (status === "physical_verification_done" || status === "home_visit_done") {
       current_stage = "Phase 3: Video Call Interview";
-      stage_status = "Waiting for Video Call Interview";
+      stage_status = "Waiting for Online Orientation";
+    } else if (status === "orientation_scheduled") {
+      current_stage = "Online Orientation";
+      stage_status = "Orientation Scheduled";
     } else if (status === "video_interview_in_progress") {
       current_stage = "Phase 3: Video Call Interview";
       stage_status = "Video Call Interview In Progress";
@@ -1046,11 +1162,400 @@ async function saveVideoInterviewSuggestion(req, res) {
   }
 }
 
+async function closeAndAdmitApplication(req, res) {
+  const {
+    collegeName,
+    department,
+    collegeLocation,
+    currentYear,
+    closingRemarks,
+    admissionDocument,
+  } = req.body || {};
+
+  if (!String(collegeName || "").trim()) {
+    return res.status(400).json({ success: false, message: "College name is required to close the application." });
+  }
+  if (!String(department || "").trim()) {
+    return res.status(400).json({ success: false, message: "Department / branch is required to close the application." });
+  }
+  if (!String(collegeLocation || "").trim()) {
+    return res.status(400).json({ success: false, message: "College location is required to close the application." });
+  }
+  if (!String(admissionDocument || "").trim()) {
+    return res.status(400).json({ success: false, message: "Admission / allotment document upload is required." });
+  }
+
+  try {
+    const existing = await ApplicationModel.findById(req.params.id);
+    if (!existing) {
+      return res.status(404).json({ success: false, message: "Application not found." });
+    }
+
+    let documentKey = String(admissionDocument).trim();
+    if (documentKey.startsWith("data:")) {
+      const prefix = `admit_${existing.application_number || existing.id}`;
+      documentKey = await StorageService.uploadMedia(documentKey, "admission_documents", prefix);
+    }
+
+    let remarks = existing.additional_remarks || {};
+    if (typeof remarks === "string") {
+      try { remarks = JSON.parse(remarks); }
+      catch { remarks = { customRemarks: remarks }; }
+    }
+
+    const closedAt = new Date().toISOString();
+    const updatedRemarks = {
+      ...remarks,
+      admitted_college: String(collegeName).trim(),
+      admitted_department: String(department).trim(),
+      admitted_location: String(collegeLocation).trim(),
+      admitted_year: String(currentYear || "1st Year").trim(),
+      admission_closing_remarks: String(closingRemarks || "").trim(),
+      admission_document_key: documentKey,
+      application_closed: true,
+      closed_at: closedAt,
+    };
+
+    const updated = await ApplicationModel.update(
+      req.params.id,
+      {
+        status: "selected",
+        current_stage: "admitted",
+        stage_status: "Application Closed & Admitted",
+        additional_remarks: updatedRemarks,
+      },
+      existing.updated_at
+    );
+
+    if (!updated) {
+      return res.status(409).json({ success: false, message: "The application changed. Refresh and try again." });
+    }
+
+    if (existing.user_id) {
+      try {
+        const { data: userRes } = await supabaseAdmin.auth.admin.getUserById(existing.user_id);
+        const userMeta = userRes?.user?.user_metadata || {};
+        const appMeta = userRes?.user?.app_metadata || {};
+        await supabaseAdmin.auth.admin.updateUserById(existing.user_id, {
+          user_metadata: {
+            ...userMeta,
+            scholar_collegeName: updatedRemarks.admitted_college,
+            scholar_degreeBranch: updatedRemarks.admitted_department,
+            scholar_collegeLocation: updatedRemarks.admitted_location,
+            scholar_currentYear: updatedRemarks.admitted_year,
+            application_closed: true,
+          },
+          app_metadata: {
+            ...appMeta,
+            role: appMeta.role === "alumni" ? "alumni" : "student",
+          },
+        });
+      } catch (metaErr) {
+        console.error("closeAndAdmitApplication metadata sync error:", metaErr.message);
+      }
+    }
+
+    return res.json({
+      success: true,
+      message: "Application closed and admission confirmed.",
+      data: {
+        ...updated,
+        ...updatedRemarks,
+        admission_document_url: StorageService.getMediaUrl(documentKey),
+      },
+    });
+  } catch (err) {
+    console.error("closeAndAdmitApplication error:", err);
+    return res.status(500).json({
+      success: false,
+      message: "Server error closing application and confirming admission.",
+      error: err.message,
+    });
+  }
+}
+
+async function assignPanelists(req, res) {
+  const { subAdmin, alumni1, alumni2, eventId } = req.body || {};
+
+  if (!subAdmin?.email || !subAdmin?.name) {
+    return res.status(400).json({ success: false, message: "Select 1 Sub-Admin for the interview panel." });
+  }
+  if (!alumni1?.email || !alumni1?.name || !alumni2?.email || !alumni2?.name) {
+    return res.status(400).json({ success: false, message: "Select 2 Alumni panelists for the interview panel." });
+  }
+  const a1Email = String(alumni1.email).trim().toLowerCase();
+  const a2Email = String(alumni2.email).trim().toLowerCase();
+  if (a1Email === a2Email) {
+    return res.status(400).json({ success: false, message: "Please select 2 different Alumni panelists." });
+  }
+
+  try {
+    const adminRecord = await AdminService.findByEmail(String(subAdmin.email).trim().toLowerCase());
+    if (adminRecord && String(adminRecord.role || "").toLowerCase() === "super_admin") {
+      return res.status(400).json({ success: false, message: "Super Admins cannot be assigned as panelist; select a Sub-Admin." });
+    }
+
+    const existing = await ApplicationModel.findById(req.params.id);
+    if (!existing) {
+      return res.status(404).json({ success: false, message: "Application not found." });
+    }
+
+    let remarks = existing.additional_remarks || {};
+    if (typeof remarks === "string") {
+      try { remarks = JSON.parse(remarks); }
+      catch { remarks = { customRemarks: remarks }; }
+    }
+
+    let meetLink = remarks.video_interview_link || remarks.google_meet_link || "";
+    let meetTime = remarks.video_interview_time || "";
+    let meetEventId = remarks.video_interview_event_id || "";
+
+    if (!meetLink) {
+      try {
+        const meetingResult = await GoogleMeetService.createMeeting({
+          studentName: existing.full_name || "Applicant",
+          studentEmail: existing.email || "",
+          applicationNumber: existing.application_number || "MF-2025-APP",
+        });
+        meetLink = meetingResult?.meetLink || meetingResult?.hangoutLink || "";
+        meetTime = meetingResult?.startTime || "";
+        meetEventId = meetingResult?.eventId || "";
+      } catch (meetErr) {
+        console.warn("assignPanelists Meet generation warning:", meetErr.message);
+      }
+    }
+
+    const assignedAt = new Date().toISOString();
+    const updatedRemarks = {
+      ...remarks,
+      ...(meetLink ? { video_interview_link: meetLink, google_meet_link: meetLink } : {}),
+      ...(meetTime ? { video_interview_time: meetTime } : {}),
+      ...(meetEventId ? { video_interview_event_id: meetEventId } : {}),
+      panel_subadmin_id: adminRecord?.id || subAdmin.id || "",
+      panel_subadmin_name: adminRecord?.name || String(subAdmin.name).trim(),
+      panel_subadmin_email: String(subAdmin.email).trim().toLowerCase(),
+      panel_alumni_1_name: String(alumni1.name).trim(),
+      panel_alumni_1_email: a1Email,
+      panel_alumni_2_name: String(alumni2.name).trim(),
+      panel_alumni_2_email: a2Email,
+      panel_event_id: eventId || remarks.panel_event_id || "",
+      panel_assigned_at: assignedAt,
+    };
+
+    const updated = await ApplicationModel.update(
+      req.params.id,
+      {
+        status: "video_interview_in_progress",
+        current_stage: "Phase 3: Video Call Interview",
+        stage_status: "Phase 3 Panelists Assigned",
+        additional_remarks: updatedRemarks,
+      },
+      existing.updated_at
+    );
+
+    if (!updated) {
+      return res.status(409).json({ success: false, message: "The application changed. Refresh and try again." });
+    }
+
+    return res.json({
+      success: true,
+      message: "3-member interview panel (1 Sub-Admin + 2 Alumni) assigned successfully.",
+      data: {
+        ...updated,
+        ...updatedRemarks,
+      },
+    });
+  } catch (err) {
+    console.error("assignPanelists error:", err);
+    return res.status(500).json({
+      success: false,
+      message: "Server error assigning panelists.",
+      error: err.message,
+    });
+  }
+}
+
+async function submitPanelistSuggestion(req, res) {
+  const suggestion = req.body?.suggestion;
+  if (typeof suggestion !== "string" || !suggestion.trim()) {
+    return res.status(400).json({ success: false, message: "Enter a panelist suggestion." });
+  }
+
+  const callerEmail = String(req.admin?.email || req.user?.email || "").trim().toLowerCase();
+  if (!callerEmail) {
+    return res.status(401).json({ success: false, message: "Authentication required." });
+  }
+
+  try {
+    const existing = await ApplicationModel.findById(req.params.id);
+    if (!existing) {
+      return res.status(404).json({ success: false, message: "Application not found." });
+    }
+    if (!ApplicationModel.isVideoInterviewActive(existing)) {
+      return res.status(409).json({ success: false, message: "The video interview is no longer active." });
+    }
+
+    let remarks = existing.additional_remarks || {};
+    if (typeof remarks === "string") {
+      try { remarks = JSON.parse(remarks); }
+      catch { remarks = { customRemarks: remarks }; }
+    }
+
+    const subEmail = String(remarks.panel_subadmin_email || "").trim().toLowerCase();
+    const a1Email = String(remarks.panel_alumni_1_email || "").trim().toLowerCase();
+    const a2Email = String(remarks.panel_alumni_2_email || "").trim().toLowerCase();
+
+    const cleanText = suggestion.trim();
+    const now = new Date().toISOString();
+    const patch = {};
+
+    if (callerEmail === subEmail) {
+      patch.panel_subadmin_suggestion = cleanText;
+      patch.panel_subadmin_submitted_at = now;
+    } else if (callerEmail === a1Email) {
+      patch.panel_alumni_1_suggestion = cleanText;
+      patch.panel_alumni_1_submitted_at = now;
+    } else if (callerEmail === a2Email) {
+      patch.panel_alumni_2_suggestion = cleanText;
+      patch.panel_alumni_2_submitted_at = now;
+    } else if (req.admin) {
+      patch.panel_subadmin_suggestion = cleanText;
+      patch.panel_subadmin_submitted_at = now;
+    } else {
+      return res.status(403).json({ success: false, message: "You are not an assigned panelist for this application." });
+    }
+
+    const mergedRemarks = { ...remarks, ...patch };
+    const summaryParts = [
+      mergedRemarks.panel_subadmin_suggestion
+        ? `[Sub-Admin: ${mergedRemarks.panel_subadmin_name || "Sub-Admin"}] ${mergedRemarks.panel_subadmin_suggestion}`
+        : null,
+      mergedRemarks.panel_alumni_1_suggestion
+        ? `[Alumni 1: ${mergedRemarks.panel_alumni_1_name || "Alumni 1"}] ${mergedRemarks.panel_alumni_1_suggestion}`
+        : null,
+      mergedRemarks.panel_alumni_2_suggestion
+        ? `[Alumni 2: ${mergedRemarks.panel_alumni_2_name || "Alumni 2"}] ${mergedRemarks.panel_alumni_2_suggestion}`
+        : null,
+    ].filter(Boolean);
+
+    if (summaryParts.length > 0) {
+      mergedRemarks.video_volunteer_suggestion = summaryParts.join("\n\n");
+    }
+
+    const updated = await ApplicationModel.update(
+      req.params.id,
+      { additional_remarks: mergedRemarks },
+      existing.updated_at
+    );
+
+    if (!updated) {
+      return res.status(409).json({ success: false, message: "The application changed. Reopen it and try again." });
+    }
+
+    return res.json({
+      success: true,
+      message: "Panelist suggestion saved.",
+      data: {
+        ...patch,
+        video_volunteer_suggestion: mergedRemarks.video_volunteer_suggestion || "",
+      },
+    });
+  } catch (err) {
+    console.error("submitPanelistSuggestion error:", err);
+    return res.status(500).json({ success: false, message: "Unable to save panelist suggestion." });
+  }
+}
+
+async function scheduleOrientation(req, res) {
+  const { applicationIds, startAt, endAt, meetLink } = req.body || {};
+
+  if (!Array.isArray(applicationIds) || applicationIds.length === 0) {
+    return res.status(400).json({ success: false, message: "Select at least one applicant for orientation." });
+  }
+  const startMs = Date.parse(startAt);
+  const endMs = Date.parse(endAt);
+  if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) {
+    return res.status(400).json({ success: false, message: "Provide valid orientation start and end times (end must be after start)." });
+  }
+
+  try {
+    let finalMeetLink = typeof meetLink === "string" ? meetLink.trim() : "";
+    if (!finalMeetLink) {
+      try {
+        const meetingResult = await GoogleMeetService.createMeeting({
+          studentName: "Maatram Online Orientation",
+          studentEmail: "",
+          applicationNumber: `ORIENT-${new Date(startMs).toISOString().slice(0, 10)}`,
+        });
+        finalMeetLink = meetingResult?.meetLink || meetingResult?.hangoutLink || "";
+      } catch (meetErr) {
+        console.warn("scheduleOrientation Meet generation warning:", meetErr.message);
+      }
+    }
+    if (!finalMeetLink) {
+      finalMeetLink = "https://meet.google.com/new";
+    }
+
+    const startIso = new Date(startMs).toISOString();
+    const endIso = new Date(endMs).toISOString();
+    const updatedApps = [];
+
+    for (const id of applicationIds) {
+      const existing = await ApplicationModel.findById(id);
+      if (!existing) continue;
+      let remarks = existing.additional_remarks || {};
+      if (typeof remarks === "string") {
+        try { remarks = JSON.parse(remarks); } catch { remarks = { customRemarks: remarks }; }
+      }
+      const updatedRemarks = {
+        ...remarks,
+        orientation_meet_link: finalMeetLink,
+        orientation_start_at: startIso,
+        orientation_end_at: endIso,
+      };
+      const updated = await ApplicationModel.update(
+        existing.id,
+        {
+          status: "orientation_scheduled",
+          current_stage: "Online Orientation",
+          stage_status: "Orientation Scheduled",
+          additional_remarks: updatedRemarks,
+        },
+        existing.updated_at
+      );
+      if (updated) {
+        updatedApps.push({ ...updated, ...updatedRemarks });
+      }
+    }
+
+    return res.json({
+      success: true,
+      message: `Online Orientation scheduled for ${updatedApps.length} applicant(s).`,
+      data: updatedApps,
+      meetLink: finalMeetLink,
+      startAt: startIso,
+      endAt: endIso,
+    });
+  } catch (err) {
+    console.error("scheduleOrientation error:", err);
+    return res.status(500).json({
+      success: false,
+      message: "Server error scheduling online orientation.",
+      error: err.message,
+    });
+  }
+}
+
 module.exports = {
+  autoAdvanceExpiredOrientations,
+  scheduleOrientation,
   saveVideoInterviewSuggestion,
+  assignPanelists,
+  submitPanelistSuggestion,
   getAllApplications,
   getApplicationById,
   updateApplicationStatus,
+  closeAndAdmitApplication,
   updateVolunteerSuggestion,
   assignVolunteer,
   bulkUpdateVolunteerSuggestions,

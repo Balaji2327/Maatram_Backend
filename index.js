@@ -54,6 +54,7 @@ app.use((err, req, res, next) => {
 });
 
 // Start Server
+const { autoAdvanceExpiredOrientations } = require("./src/controllers/adminApplicationsController");
 app.listen(PORT, () => {
   console.log(`====================================================`);
   console.log(`🚀 Maatram Backend Server is running on port ${PORT}`);
@@ -61,4 +62,6 @@ app.listen(PORT, () => {
   console.log(`📡 Endpoints: http://localhost:${PORT}/auth and http://localhost:${PORT}/application`);
   console.log(`🌐 CORS allowed for: ${FRONTEND_URL}`);
   console.log(`====================================================`);
+  autoAdvanceExpiredOrientations().catch(() => {});
+  setInterval(() => autoAdvanceExpiredOrientations().catch(() => {}), 30000);
 });

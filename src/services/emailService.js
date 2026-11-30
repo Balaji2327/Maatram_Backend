@@ -382,6 +382,95 @@ info@maatram.tech
 
     return { success: false, message: "No email transporter configured" };
   }
+
+  static async sendDistrictVolunteerRequest({
+    toEmail,
+    toName,
+    district,
+    applicantName,
+    applicantVillage,
+    customMessage,
+  }) {
+    const fromEmail = process.env.FROM_EMAIL || "info@maatram.tech";
+    const fromName = process.env.FROM_NAME || "Maatram Foundation";
+    const portalUrl = process.env.STUDENT_PORTAL_URL || "http://localhost:3001";
+    const emailSubject = `Urgent: Physical Verification Volunteer Needed in ${district} | Maatram Foundation`;
+    const locationLine = applicantVillage ? `${applicantVillage}, ${district}` : district;
+    const textContent = [
+      `Dear ${toName || "Maatram Member"},`,
+      "",
+      `We need a volunteer for Physical Verification (home visit) in ${locationLine}${applicantName ? ` for applicant ${applicantName}` : ""}.`,
+      customMessage ? `\nNote from Admin: ${customMessage}\n` : "",
+      `If you are currently available in ${district}, please sign in to the Maatram Student & Alumni Portal (${portalUrl}), enroll in the Physical Verification event, and update your visit availability & location in the Volunteer tab.`,
+      "",
+      "Thank you for supporting Maatram Foundation!",
+    ]
+      .filter((line) => line !== undefined)
+      .join("\n");
+
+    const htmlContent = `<div style="background:#fff;color:#161616;padding:24px 12px;font-family:Arial,sans-serif">
+      <table role="presentation" align="center" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;border:1px solid #ddd;border-top:5px solid #fabb05">
+        <tr><td style="padding:24px 24px 0;font-size:15px;font-weight:bold">Maatram Foundation</td></tr>
+        <tr><td style="padding:20px 24px">
+          <h2 style="margin:0 0 12px;font-size:20px">Physical Verification Volunteer Request (${district})</h2>
+          <p style="margin:0 0 12px;line-height:1.5">Dear <strong>${toName || "Maatram Member"}</strong>,</p>
+          <p style="margin:0 0 12px;line-height:1.5">We currently need a volunteer for a <strong>Physical Verification home visit</strong> in <strong>${locationLine}</strong>${applicantName ? ` for applicant <strong>${applicantName}</strong>` : ""}.</p>
+          ${customMessage ? `<div style="background:#fff6d5;border-left:4px solid #fabb05;padding:12px;margin:12px 0;font-size:13px">${customMessage}</div>` : ""}
+          <p style="margin:12px 0 0;line-height:1.5">If you are available in <strong>${district}</strong>, please log in to the Student &amp; Alumni Portal, join the Physical Verification drive, and update your visit availability in the <strong>Volunteer</strong> tab.</p>
+        </td></tr>
+        <tr><td style="border-top:1px solid #ddd;padding:14px 24px;font-size:12px;color:#555">Maatram Educational &amp; Charitable Trust</td></tr>
+      </table>
+    </div>`;
+
+    const resendApiKey =
+      process.env.RESEND_API_KEY ||
+      (process.env.SMTP_PASSWORD && process.env.SMTP_PASSWORD.startsWith("re_") ? process.env.SMTP_PASSWORD : null);
+
+    if (resendApiKey && resendApiKey.startsWith("re_")) {
+      try {
+        const response = await fetch("https://api.resend.com/emails", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${resendApiKey}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            from: `"${fromName}" <${fromEmail}>`,
+            to: [toEmail],
+            subject: emailSubject,
+            text: textContent,
+            html: htmlContent,
+          }),
+          signal: AbortSignal.timeout(10000),
+        });
+        const result = await response.json();
+        if (response.ok && result.id) {
+          return { success: true, id: result.id, method: "resend_api" };
+        }
+      } catch (apiErr) {
+        console.warn("District volunteer request Resend failed, trying SMTP:", apiErr.message);
+      }
+    }
+
+    const transporter = EmailService.getTransporter();
+    if (transporter) {
+      try {
+        const info = await transporter.sendMail({
+          from: `"${fromName}" <${fromEmail}>`,
+          to: toEmail,
+          subject: emailSubject,
+          text: textContent,
+          html: htmlContent,
+        });
+        return { success: true, messageId: info.messageId, method: "smtp" };
+      } catch (smtpErr) {
+        console.warn("District volunteer request SMTP failed:", smtpErr.message);
+        return { success: false, error: smtpErr.message };
+      }
+    }
+
+    return { success: false, message: "No email transporter configured" };
+  }
 }
 
 module.exports = { EmailService };

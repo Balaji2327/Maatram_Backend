@@ -47,6 +47,7 @@ function enrichEvent(event) {
     ...event,
     description: cleanDescription,
     mode: meta.mode || event.mode || "offline",
+    volunteer_audience: meta.volunteer_audience || event.volunteer_audience || "all",
     student_volunteers_needed: meta.student_volunteers_needed ?? event.student_volunteers_needed ?? 10,
     alumni_volunteers_needed: meta.alumni_volunteers_needed ?? event.alumni_volunteers_needed ?? 5,
     task_to_complete: meta.task_to_complete || event.task_to_complete || "",
@@ -102,6 +103,7 @@ class EventModel {
 
     const meta = {
       mode: eventData.mode || "offline",
+      volunteer_audience: ["alumni", "student"].includes(eventData.volunteer_audience) ? eventData.volunteer_audience : "all",
       student_volunteers_needed: parseInt(eventData.student_volunteers_needed || 0, 10),
       alumni_volunteers_needed: parseInt(eventData.alumni_volunteers_needed || 0, 10),
       task_to_complete: eventData.task_to_complete || "",
@@ -145,12 +147,13 @@ class EventModel {
   static async update(id, updates) {
     // If updating description or metadata, preserve or merge meta
     let packedDescription = updates.description;
-    if (updates.description !== undefined || updates.mode || updates.student_volunteers_needed) {
+    if (updates.description !== undefined || updates.mode || updates.student_volunteers_needed !== undefined || updates.volunteer_audience) {
       const existing = await this.getById(id);
       const currentMeta = existing?._meta || {};
       const newMeta = {
         ...currentMeta,
         ...(updates.mode ? { mode: updates.mode } : {}),
+        ...(updates.volunteer_audience ? { volunteer_audience: ["alumni", "student"].includes(updates.volunteer_audience) ? updates.volunteer_audience : "all" } : {}),
         ...(updates.student_volunteers_needed !== undefined ? { student_volunteers_needed: parseInt(updates.student_volunteers_needed, 10) } : {}),
         ...(updates.alumni_volunteers_needed !== undefined ? { alumni_volunteers_needed: parseInt(updates.alumni_volunteers_needed, 10) } : {}),
         ...(updates.task_to_complete !== undefined ? { task_to_complete: updates.task_to_complete } : {}),

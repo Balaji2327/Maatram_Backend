@@ -16,6 +16,7 @@ router.post("/toggle-2fa", authenticateAdminToken, adminController.toggle2FA);
 
 // Administrator Management (Add Admin, List, Revoke)
 router.get("/administrators", authenticateAdminToken, adminController.listAdministrators);
+router.get("/panelists/admins", authenticateAdminToken, adminController.listPanelistAdmins);
 router.post("/administrators", authenticateAdminToken, adminController.createAdministrator);
 router.delete("/administrators/:id", authenticateAdminToken, adminController.deleteAdministrator);
 
@@ -35,12 +36,24 @@ function requireSignedAdmin(req, res, next) {
   } catch { /* Invalid or expired admin session */ }
   return res.status(403).json({ success: false, message: "Admin sign-in required to change admission status." });
 }
+function requireAdminOrUser(req, res, next) {
+  const token = req.headers.authorization?.match(/^Bearer (.+)$/)?.[1];
+  try {
+    if (token && JwtService.verifyToken(token).type === "admin") return authenticateAdminToken(req, res, next);
+  } catch { /* fall back to Supabase user session */ }
+  return authenticateToken(req, res, next);
+}
+
 router.patch("/applications/:id/status", requireSignedAdmin, adminController.updateApplicationStatus);
+router.post("/applications/orientation-schedule", requireSignedAdmin, adminController.scheduleOrientation);
+router.post("/applications/:id/admit-close", requireSignedAdmin, adminController.closeAndAdmitApplication);
 router.patch("/applications/:id/assign-volunteer", adminController.assignVolunteer);
+router.patch("/applications/:id/assign-panelists", requireSignedAdmin, adminController.assignPanelists);
 router.patch("/applications/:id/volunteer-suggestion", adminController.updateVolunteerSuggestion);
 router.patch("/applications/:id/video-interview-suggestion", requireSignedAdmin, adminController.saveVideoInterviewSuggestion);
+router.patch("/applications/:id/panel-suggestion", requireAdminOrUser, adminController.submitPanelistSuggestion);
 router.post("/applications/:id/suggestion-transcript/:phase", (req, res, next) =>
-  req.params.phase === "video" ? requireSignedAdmin(req, res, next) : authenticateToken(req, res, next),
+  req.params.phase === "video" ? requireAdminOrUser(req, res, next) : authenticateToken(req, res, next),
   express.raw({ type: ["audio/webm", "audio/ogg", "audio/mp4"], limit: "3mb" }),
   require("../controllers/suggestionTranscript"));
 router.post("/applications/bulk-volunteer-suggestions", adminController.bulkUpdateVolunteerSuggestions);
@@ -78,6 +91,9 @@ router.get("/events/:id/assignments", adminController.getEventAssignments);
 // Volunteer Registration & Status
 router.post("/volunteers/register", adminController.registerVolunteer);
 router.patch("/volunteers/availability", adminController.updateVolunteerAvailability);
+router.post("/volunteers/request-district", authenticateAdminToken, adminController.requestDistrictVolunteers);
+router.get("/volunteers/requests/:email", adminController.getVolunteerRequestsForUser);
+router.post("/volunteers/requests/:id/respond", adminController.respondToDistrictVolunteerRequest);
 router.get("/volunteers/list", adminController.getRegisteredVolunteers);
 router.get("/volunteers/status/:email", adminController.checkVolunteerStatus);
 

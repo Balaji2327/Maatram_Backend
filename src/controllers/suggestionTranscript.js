@@ -17,6 +17,14 @@ module.exports = async function suggestionTranscript(req, res) {
   const assignedEmail = assignment?.[field] ?? application?.[field];
   if (phase === "video") {
     if (!ApplicationModel.isVideoInterviewActive(application)) return res.status(409).json({ message: "The video interview is no longer active." });
+    if (!req.admin) {
+      const callerEmail = req.user?.email?.trim().toLowerCase();
+      const alumni1 = String(assignment?.panel_alumni_1_email ?? application?.panel_alumni_1_email ?? "").trim().toLowerCase();
+      const alumni2 = String(assignment?.panel_alumni_2_email ?? application?.panel_alumni_2_email ?? "").trim().toLowerCase();
+      if (!callerEmail || (callerEmail !== alumni1 && callerEmail !== alumni2)) {
+        return res.status(403).json({ message: "This video interview panel is assigned to other panelists." });
+      }
+    }
   } else if (!assignedEmail || assignedEmail.trim().toLowerCase() !== req.user.email?.toLowerCase()) {
     return res.status(403).json({ message: "This verification is assigned to another volunteer." });
   }

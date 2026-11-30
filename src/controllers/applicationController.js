@@ -349,7 +349,11 @@ function mapDbToFormData(record) {
         : ""),
     rejectionStage: ext.rejectionStage || (ext.volunteer_name || row.volunteer_name ? 2 : 1),
 
-    // Video Interview Details
+    // Orientation & Video Interview Details
+    orientation_meet_link: ext.orientation_meet_link || row.orientation_meet_link || "",
+    orientation_start_at: ext.orientation_start_at || row.orientation_start_at || "",
+    orientation_end_at: ext.orientation_end_at || row.orientation_end_at || "",
+    orientation_completed_at: ext.orientation_completed_at || row.orientation_completed_at || "",
     video_interview_link: ext.video_interview_link || ext.google_meet_link || ext.meet_link || "",
     directInterviewLocation: ext.direct_interview_location || undefined,
     video_interview_time: ext.video_interview_time || "",
@@ -364,6 +368,8 @@ function mapDbToFormData(record) {
  */
 async function getMyApplication(req, res) {
   try {
+    const { autoAdvanceExpiredOrientations } = require("./adminApplicationsController");
+    await autoAdvanceExpiredOrientations().catch(() => {});
     const userId = req.user.id;
 
     const { data: app, error } = await supabaseAdmin
@@ -544,6 +550,8 @@ async function submitApplication(req, res) {
  */
 async function getStatus(req, res) {
   try {
+    const { autoAdvanceExpiredOrientations } = require("./adminApplicationsController");
+    await autoAdvanceExpiredOrientations().catch(() => {});
     const userId = req.user.id;
 
     const { data: record } = await supabaseAdmin
@@ -558,6 +566,9 @@ async function getStatus(req, res) {
     let videoInterviewLink = "";
     let directInterviewLocation;
     let videoInterviewTime = "";
+    let orientationMeetLink = "";
+    let orientationStartAt = "";
+    let orientationEndAt = "";
     try {
       if (app?.additional_remarks) {
         const parsed =
@@ -575,6 +586,9 @@ async function getStatus(req, res) {
         videoInterviewLink = parsed?.video_interview_link || parsed?.google_meet_link || parsed?.meet_link || "";
         directInterviewLocation = parsed?.direct_interview_location || undefined;
         videoInterviewTime = parsed?.video_interview_time || "";
+        orientationMeetLink = parsed?.orientation_meet_link || "";
+        orientationStartAt = parsed?.orientation_start_at || "";
+        orientationEndAt = parsed?.orientation_end_at || "";
       }
     } catch {
       // ignore JSON parse error
@@ -592,6 +606,9 @@ async function getStatus(req, res) {
       videoInterviewLink: videoInterviewLink || undefined,
       directInterviewLocation,
       videoInterviewTime: videoInterviewTime || undefined,
+      orientationMeetLink: orientationMeetLink || undefined,
+      orientationStartAt: orientationStartAt || undefined,
+      orientationEndAt: orientationEndAt || undefined,
     });
   } catch (err) {
     console.error("getStatus error:", err);

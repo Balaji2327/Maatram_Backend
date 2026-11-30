@@ -27,7 +27,7 @@ function memberRole(app, assignedRole) {
 
 function portalRole(user, application) {
   if (studentPortalAccounts.has(user.id)) return "student";
-  return memberRole(application, user.app_metadata?.role) === "alumni" ? "alumni" : null;
+  return memberRole(application, user.app_metadata?.role);
 }
 
 async function getMemberRole(user) {
