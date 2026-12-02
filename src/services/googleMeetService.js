@@ -75,7 +75,7 @@ class GoogleMeetService {
    * @param {string} [options.scheduledTime] - ISO string or Date for interview
    * @returns {Promise<{ meetLink: string, eventId: string, scheduledTime: string }>}
    */
-  static async createMeeting({ studentName, studentEmail, applicationNumber, scheduledTime }) {
+  static async createMeeting({ studentName, studentEmail, attendeeEmails, applicationNumber, scheduledTime, scheduledEndTime }) {
     const calendarId = process.env.GOOGLE_CALENDAR_ID || "primary";
 
     // Set interview time to tomorrow 10:00 AM IST if not explicitly provided
@@ -88,7 +88,14 @@ class GoogleMeetService {
       tomorrow.setHours(10, 0, 0, 0);
       startTime = tomorrow;
     }
-    const endTime = new Date(startTime.getTime() + 45 * 60 * 1000); // 45-minute slot
+    const endTime = scheduledEndTime ? new Date(scheduledEndTime) : new Date(startTime.getTime() + 45 * 60 * 1000);
+
+    const attendeesList = Array.from(
+      new Set([
+        ...(studentEmail ? [studentEmail] : []),
+        ...(Array.isArray(attendeeEmails) ? attendeeEmails : []),
+      ].map((e) => String(e || "").trim()).filter(Boolean))
+    ).map((email) => ({ email }));
 
     const accessToken = await this.getAccessToken();
 
@@ -108,7 +115,7 @@ class GoogleMeetService {
             dateTime: endTime.toISOString(),
             timeZone: "Asia/Kolkata",
           },
-          attendees: studentEmail ? [{ email: studentEmail }] : [],
+          attendees: attendeesList,
           conferenceData: {
             createRequest: {
               requestId: requestId,

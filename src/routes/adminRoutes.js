@@ -45,6 +45,7 @@ function requireAdminOrUser(req, res, next) {
 }
 
 router.patch("/applications/:id/status", requireSignedAdmin, adminController.updateApplicationStatus);
+router.post("/applications/orientation-meet-link", requireSignedAdmin, adminController.generateOrientationMeetLink);
 router.post("/applications/orientation-schedule", requireSignedAdmin, adminController.scheduleOrientation);
 router.post("/applications/:id/admit-close", requireSignedAdmin, adminController.closeAndAdmitApplication);
 router.patch("/applications/:id/assign-volunteer", adminController.assignVolunteer);

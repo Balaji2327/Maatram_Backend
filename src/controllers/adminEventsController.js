@@ -147,7 +147,11 @@ async function createEvent(req, res) {
     return res.status(201).json({
       success: true,
       message: `Event published. ${notice.message}`,
-      data: eventRecord,
+      data: {
+        ...eventRecord,
+        s3_image_key: eventRecord.image_url,
+        image_url: eventRecord.image_url ? StorageService.getMediaUrl(eventRecord.image_url) : null,
+      },
       emailBroadcast: notice.emailBroadcast,
     });
   } catch (err) {
@@ -215,7 +219,11 @@ async function updateEvent(req, res) {
       success: true,
       message: `Event updated. ${notice.message}`,
       emailBroadcast: notice.emailBroadcast,
-      data: updated,
+      data: updated ? {
+        ...updated,
+        s3_image_key: updated.image_url,
+        image_url: updated.image_url ? StorageService.getMediaUrl(updated.image_url) : null,
+      } : updated,
     });
   } catch (err) {
     console.error("updateEvent error:", err);

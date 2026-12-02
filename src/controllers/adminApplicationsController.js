@@ -496,6 +496,23 @@ async function updateApplicationStatus(req, res) {
         return res.status(409).json({ success: false, message: "Complete the physical verification report and all five photos before advancing." });
       }
     }
+    if (from === 2 && to === 3) {
+      let remarks = existing.additional_remarks || {};
+      if (typeof remarks === "string") {
+        try { remarks = JSON.parse(remarks); } catch { remarks = {}; }
+      }
+      const hasAllThree = Boolean(
+        String(remarks.panel_subadmin_suggestion || "").trim() &&
+        String(remarks.panel_alumni_1_suggestion || "").trim() &&
+        String(remarks.panel_alumni_2_suggestion || "").trim()
+      );
+      if (!hasAllThree) {
+        return res.status(409).json({
+          success: false,
+          message: "All 3 panelists (1 Sub-Admin and 2 Alumni) must submit their suggestions before moving to Phase 4.",
+        });
+      }
+    }
 
     if (status === "selected" &&
         !["video_interview_done", "shortlisted", "direct_interview_in_progress", "direct_interview_done", "selected"].includes(existing?.status)) {
@@ -1466,6 +1483,28 @@ async function submitPanelistSuggestion(req, res) {
   }
 }
 
+async function generateOrientationMeetLink(req, res) {
+  try {
+    const { startAt, endAt } = req.body || {};
+    const meetingResult = await GoogleMeetService.createMeeting({
+      studentName: "Maatram Online Orientation",
+      studentEmail: "",
+      applicationNumber: `ORIENT-${new Date().toISOString().slice(0, 10)}`,
+      scheduledTime: startAt || undefined,
+      scheduledEndTime: endAt || undefined,
+    });
+    const meetLink = meetingResult?.meetLink || meetingResult?.hangoutLink || "";
+    return res.json({
+      success: Boolean(meetLink),
+      meetLink,
+      eventId: meetingResult?.eventId || "",
+    });
+  } catch (err) {
+    console.error("generateOrientationMeetLink error:", err);
+    return res.status(500).json({ success: false, message: "Unable to generate Google Meet link." });
+  }
+}
+
 async function scheduleOrientation(req, res) {
   const { applicationIds, startAt, endAt, meetLink } = req.body || {};
 
@@ -1479,13 +1518,24 @@ async function scheduleOrientation(req, res) {
   }
 
   try {
+    const startIso = new Date(startMs).toISOString();
+    const endIso = new Date(endMs).toISOString();
+    const existingApps = [];
+    for (const id of applicationIds) {
+      const existing = await ApplicationModel.findById(id);
+      if (existing) existingApps.push(existing);
+    }
+
     let finalMeetLink = typeof meetLink === "string" ? meetLink.trim() : "";
     if (!finalMeetLink) {
       try {
         const meetingResult = await GoogleMeetService.createMeeting({
           studentName: "Maatram Online Orientation",
           studentEmail: "",
+          attendeeEmails: existingApps.map((a) => a.email).filter(Boolean),
           applicationNumber: `ORIENT-${new Date(startMs).toISOString().slice(0, 10)}`,
+          scheduledTime: startIso,
+          scheduledEndTime: endIso,
         });
         finalMeetLink = meetingResult?.meetLink || meetingResult?.hangoutLink || "";
       } catch (meetErr) {
@@ -1496,13 +1546,8 @@ async function scheduleOrientation(req, res) {
       finalMeetLink = "https://meet.google.com/new";
     }
 
-    const startIso = new Date(startMs).toISOString();
-    const endIso = new Date(endMs).toISOString();
     const updatedApps = [];
-
-    for (const id of applicationIds) {
-      const existing = await ApplicationModel.findById(id);
-      if (!existing) continue;
+    for (const existing of existingApps) {
       let remarks = existing.additional_remarks || {};
       if (typeof remarks === "string") {
         try { remarks = JSON.parse(remarks); } catch { remarks = { customRemarks: remarks }; }
@@ -1548,6 +1593,7 @@ async function scheduleOrientation(req, res) {
 
 module.exports = {
   autoAdvanceExpiredOrientations,
+  generateOrientationMeetLink,
   scheduleOrientation,
   saveVideoInterviewSuggestion,
   assignPanelists,
