@@ -471,6 +471,130 @@ info@maatram.tech
 
     return { success: false, message: "No email transporter configured" };
   }
+
+  static async sendMaatramCommunityWelcomeEmail({
+    toEmail,
+    studentName,
+    applicationNumber,
+    collegeName,
+    department,
+    collegeLocation,
+    currentYear,
+  }) {
+    if (!toEmail) return { success: false, message: "Missing student email" };
+
+    const fromEmail = process.env.FROM_EMAIL || process.env.SMTP_USER || "noreply@maatramfoundation.com";
+    const fromName = process.env.FROM_NAME || "Maatram Educational & Charitable Trust";
+    const portalUrl = process.env.STUDENT_PORTAL_URL || "https://maatramites.tech";
+    const loginUrl = `${portalUrl.replace(/\/+$/, "")}/login`;
+    const safeName = studentName || "Scholar";
+
+    const emailSubject = `Welcome to the Maatram Community! (${applicationNumber || "Scholar Portal Access"})`;
+
+    const textContent = [
+      `Dear ${safeName},`,
+      ``,
+      `Congratulations! Your application (${applicationNumber || "Applicant"}) has been completed and closed. You are now officially part of the Maatram Community!`,
+      ``,
+      `Admitted Details:`,
+      `- College: ${collegeName || "—"}`,
+      `- Department: ${department || "—"}`,
+      `- Location: ${collegeLocation || "—"}`,
+      `- Year / Batch: ${currentYear || "1st Year"}`,
+      ``,
+      `Student & Alumni Portal Access:`,
+      `- Portal URL: ${portalUrl}`,
+      `- Login Page: ${loginUrl}`,
+      `- Username / Email: ${toEmail}`,
+      `- Password: Use the same password you created during your application.`,
+      ``,
+      `Welcome to the Maatram family!`,
+      `Maatram Educational & Charitable Trust`,
+    ].join("\n");
+
+    const htmlContent = `
+      <div style="font-family: Arial, sans-serif; color: #111; max-width: 600px; margin: 0 auto; border: 1px solid #e5e5e5; border-radius: 10px; overflow: hidden;">
+        <div style="background: #F7BC0F; padding: 18px 24px;">
+          <h2 style="margin: 0; font-size: 18px; color: #000;">Welcome to the Maatram Community!</h2>
+        </div>
+        <div style="padding: 24px; line-height: 1.6; font-size: 14px;">
+          <p>Dear <strong>${safeName}</strong>,</p>
+          <p>Congratulations! Your application (<strong>${applicationNumber || "Maatram Scholar"}</strong>) has been closed and confirmed. <strong>You are now officially part of the Maatram Community!</strong></p>
+
+          <div style="background: #f9f9f9; border: 1px solid #e5e5e5; border-radius: 8px; padding: 14px; margin: 16px 0;">
+            <div style="font-weight: bold; margin-bottom: 6px;">Admission Details</div>
+            <div><strong>College:</strong> ${collegeName || "—"}</div>
+            <div><strong>Department:</strong> ${department || "—"}</div>
+            <div><strong>Location:</strong> ${collegeLocation || "—"}</div>
+            <div><strong>Year / Batch:</strong> ${currentYear || "1st Year"}</div>
+          </div>
+
+          <div style="background: #fffbeb; border: 1px solid #F7BC0F; border-radius: 8px; padding: 14px; margin: 16px 0;">
+            <div style="font-weight: bold; margin-bottom: 6px;">Maatram Student &amp; Alumni Portal Login</div>
+            <div><strong>Portal URL:</strong> <a href="${portalUrl}" style="color: #000;">${portalUrl}</a></div>
+            <div><strong>Username / Email:</strong> ${toEmail}</div>
+            <div><strong>Password:</strong> Use the <strong>same password</strong> you used during your application.</div>
+          </div>
+
+          <p style="margin-top: 20px;">
+            <a href="${loginUrl}" style="display: inline-block; background: #000; color: #fff; text-decoration: none; padding: 10px 18px; border-radius: 6px; font-weight: bold; font-size: 13px;">
+              Open Maatram Portal
+            </a>
+          </p>
+          <p style="color: #555; font-size: 12px; margin-top: 20px;">Warm regards,<br/>Maatram Educational &amp; Charitable Trust</p>
+        </div>
+      </div>
+    `;
+
+    const resendApiKey =
+      process.env.RESEND_API_KEY ||
+      (process.env.SMTP_PASSWORD && process.env.SMTP_PASSWORD.startsWith("re_") ? process.env.SMTP_PASSWORD : null);
+
+    if (resendApiKey && resendApiKey.startsWith("re_")) {
+      try {
+        const response = await fetch("https://api.resend.com/emails", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${resendApiKey}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            from: `"${fromName}" <${fromEmail}>`,
+            to: [toEmail],
+            subject: emailSubject,
+            text: textContent,
+            html: htmlContent,
+          }),
+          signal: AbortSignal.timeout(10000),
+        });
+        const result = await response.json();
+        if (response.ok && result.id) {
+          return { success: true, id: result.id, method: "resend_api" };
+        }
+      } catch (apiErr) {
+        console.warn("Community welcome Resend failed, trying SMTP:", apiErr.message);
+      }
+    }
+
+    const transporter = EmailService.getTransporter();
+    if (transporter) {
+      try {
+        const info = await transporter.sendMail({
+          from: `"${fromName}" <${fromEmail}>`,
+          to: toEmail,
+          subject: emailSubject,
+          text: textContent,
+          html: htmlContent,
+        });
+        return { success: true, messageId: info.messageId, method: "smtp" };
+      } catch (smtpErr) {
+        console.warn("Community welcome SMTP failed:", smtpErr.message);
+        return { success: false, error: smtpErr.message };
+      }
+    }
+
+    return { success: false, message: "No email transporter configured" };
+  }
 }
 
 module.exports = { EmailService };

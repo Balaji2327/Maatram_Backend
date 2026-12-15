@@ -1194,6 +1194,7 @@ async function closeAndAdmitApplication(req, res) {
     currentYear,
     closingRemarks,
     admissionDocument,
+    admissionDocumentName,
   } = req.body || {};
 
   if (!String(collegeName || "").trim()) {
@@ -1236,6 +1237,7 @@ async function closeAndAdmitApplication(req, res) {
       admitted_year: String(currentYear || "1st Year").trim(),
       admission_closing_remarks: String(closingRemarks || "").trim(),
       admission_document_key: documentKey,
+      admission_document_name: String(admissionDocumentName || "").trim() || String(documentKey).split("/").pop() || "Admission Document",
       application_closed: true,
       closed_at: closedAt,
     };
@@ -1255,9 +1257,13 @@ async function closeAndAdmitApplication(req, res) {
       return res.status(409).json({ success: false, message: "The application changed. Refresh and try again." });
     }
 
+    let studentEmail = existing.email || "";
     if (existing.user_id) {
       try {
         const { data: userRes } = await supabaseAdmin.auth.admin.getUserById(existing.user_id);
+        if (!studentEmail && userRes?.user?.email) {
+          studentEmail = userRes.user.email;
+        }
         const userMeta = userRes?.user?.user_metadata || {};
         const appMeta = userRes?.user?.app_metadata || {};
         await supabaseAdmin.auth.admin.updateUserById(existing.user_id, {
@@ -1279,9 +1285,30 @@ async function closeAndAdmitApplication(req, res) {
       }
     }
 
+    let emailSent = false;
+    if (studentEmail) {
+      try {
+        const emailResult = await EmailService.sendMaatramCommunityWelcomeEmail({
+          toEmail: studentEmail,
+          studentName: existing.full_name || "Scholar",
+          applicationNumber: existing.application_number || "",
+          collegeName: updatedRemarks.admitted_college,
+          department: updatedRemarks.admitted_department,
+          collegeLocation: updatedRemarks.admitted_location,
+          currentYear: updatedRemarks.admitted_year,
+        });
+        emailSent = Boolean(emailResult?.success);
+      } catch (mailErr) {
+        console.warn("closeAndAdmitApplication welcome email warning:", mailErr.message);
+      }
+    }
+
     return res.json({
       success: true,
-      message: "Application closed and admission confirmed.",
+      emailSent,
+      message: emailSent
+        ? "Application closed, admission confirmed, and welcome email sent to student."
+        : "Application closed and admission confirmed.",
       data: {
         ...updated,
         ...updatedRemarks,
