@@ -138,7 +138,14 @@ async function autoAdvanceExpiredOrientations() {
 
     return advancedCount;
   } catch (err) {
-    console.warn("autoAdvanceExpiredOrientations error:", err.message);
+    const msg = String(err?.message || "");
+    if (msg.includes("hibernation-pool") || msg.includes("526: Invalid SSL certificate")) {
+      console.warn("autoAdvanceExpiredOrientations: Supabase project is paused/hibernating (Cloudflare 526). Restore it in the Supabase dashboard.");
+    } else if (msg.trim().startsWith("<!DOCTYPE") || msg.trim().startsWith("<html")) {
+      console.warn("autoAdvanceExpiredOrientations: Received HTML error page from Supabase (service temporarily unavailable).");
+    } else {
+      console.warn("autoAdvanceExpiredOrientations error:", msg);
+    }
     return 0;
   }
 }

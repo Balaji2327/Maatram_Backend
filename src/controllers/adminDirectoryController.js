@@ -3,6 +3,35 @@ const { memberRole } = require("../services/membershipService");
 const { admissionStatus } = require("../models/Application");
 const { supabaseAdmin } = require("../config/supabase");
 
+async function listAllAuthUsers() {
+  const users = [];
+  for (let page = 1; ; page++) {
+    let pageUsers = null;
+    let lastError = null;
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      try {
+        const { data, error } = await supabaseAdmin.auth.admin.listUsers({ page, perPage: 200 });
+        if (error) throw error;
+        pageUsers = data?.users || [];
+        lastError = null;
+        break;
+      } catch (err) {
+        lastError = err;
+        const isTransient =
+          err?.__isAuthError ||
+          err?.status === 0 ||
+          String(err?.message || "").includes("fetch failed");
+        if (!isTransient || attempt === 3) throw err;
+        await new Promise((r) => setTimeout(r, attempt * 300));
+      }
+    }
+    if (lastError) throw lastError;
+    users.push(...pageUsers);
+    if (pageUsers.length < 200) break;
+  }
+  return users;
+}
+
 /**
  * @controller  getAllStudents
  * @route       GET /admin/students
@@ -10,13 +39,7 @@ const { supabaseAdmin } = require("../config/supabase");
  */
 async function getAllStudents(req, res) {
   try {
-    const users = [];
-    for (let page = 1; ; page++) {
-      const { data, error } = await supabaseAdmin.auth.admin.listUsers({ page, perPage: 200 });
-      if (error) throw error;
-      users.push(...data.users);
-      if (data.users.length < 200) break;
-    }
+    const users = await listAllAuthUsers();
 
     const { data: applications, error: appErr } = await supabaseAdmin.from("applications").select("*");
 
@@ -71,10 +94,7 @@ async function getAllStudents(req, res) {
  */
 async function getAllAlumni(req, res) {
   try {
-    const { data: { users }, error: authErr } = await supabaseAdmin.auth.admin.listUsers({ perPage: 100 });
-    if (authErr) {
-      throw authErr;
-    }
+    const users = await listAllAuthUsers();
 
     const { data: rows, error } = await supabaseAdmin.from("applications").select("user_id,status,current_stage,application_number");
     if (error) throw error;

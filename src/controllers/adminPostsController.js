@@ -37,7 +37,9 @@ async function postNotice(post, enabled) {
  */
 async function getAllPosts(req, res) {
   try {
-    const posts = await PostModel.getAll();
+    const posts = (await PostModel.getAll()).filter(
+      (p) => p.category !== "__SYSTEM_VOLUNTEER_REQUEST__"
+    );
 
     // Map S3 keys to public URLs for client rendering while keeping s3_key in the response
     const formatted = posts.map((p) => {
