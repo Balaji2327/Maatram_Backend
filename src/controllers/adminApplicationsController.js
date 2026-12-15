@@ -16,8 +16,10 @@ function applicationReview(row) {
   const siblings = form.siblings;
   const familyMembers = section("Siblings", { siblingCount: "Number of siblings", siblingsStudyingCount: "Currently studying" });
   if (Array.isArray(siblings) && siblings.length) {
-    familyMembers.table = { headings: ["Name", "Relationship", "Age", "Education or occupation", "Institution"],
-      rows: siblings.filter(Boolean).map(s => [s.name, s.relationship, s.age, s.education || s.occupation, s.institution]) };
+    familyMembers.table = {
+      headings: ["Name", "Relationship", "Age", "Education or occupation", "Institution"],
+      rows: siblings.filter(Boolean).map(s => [s.name, s.relationship, s.age, s.education || s.occupation, s.institution])
+    };
   } else if (typeof siblings === "string") familyMembers.fields.push(["Details", siblings]);
 
   function schooling(grade, title) {
@@ -31,31 +33,39 @@ function applicationReview(row) {
     const total = form[grade + "TotalMarks"] || sum(1);
     const percentage = form[grade + "Percentage"] || (total != null && max > 0 ? (100 * Number(total) / max).toFixed(2) : null);
     const fields = [["School", form[grade + "School"]], ["Board", form[grade + "Board"]], ["Passing year", form[grade + "Year"]],
-      ["School address", form[grade + "SchoolAddress"]]];
+    ["School address", form[grade + "SchoolAddress"]]];
     if (grade !== "tenth") fields.push(["Group / stream", form[grade + "Stream"]]);
     fields.push(["Marks obtained", total], ["Maximum marks", max], ["Percentage", percentage]);
     return { title, fields, table: { headings: ["Subject", "Marks obtained", "Maximum marks"], rows } };
   }
 
   return [
-    section("Personal details", { applicationNumber: "Application number", fullName: "Full name", dob: "Date of birth", gender: "Gender",
+    section("Personal details", {
+      applicationNumber: "Application number", fullName: "Full name", dob: "Date of birth", gender: "Gender",
       bloodGroup: "Blood group", mobileNumber: "Mobile", whatsappNumber: "WhatsApp", altMobileNumber: "Alternate mobile",
-      email: "Email", aadhaarNumber: "Aadhaar number", community: "Community", nationality: "Nationality" }),
-    section("Family details", { fatherName: "Father's name", fatherOccupation: "Father's occupation", fatherEmploymentStatus: "Father's employment status",
+      email: "Email", aadhaarNumber: "Aadhaar number", community: "Community", nationality: "Nationality"
+    }),
+    section("Family details", {
+      fatherName: "Father's name", fatherOccupation: "Father's occupation", fatherEmploymentStatus: "Father's employment status",
       fatherAnnualIncome: "Father's annual income", motherName: "Mother's name", motherOccupation: "Mother's occupation",
       motherEmploymentStatus: "Mother's employment status", motherAnnualIncome: "Mother's annual income", guardianName: "Guardian's name",
       guardianRelation: "Guardian's relationship", guardianOccupation: "Guardian's occupation", guardianAnnualIncome: "Guardian's annual income",
-      familyMembersCount: "Family members", familyType: "Family type", familySituation: "Family situation", annualIncome: "Annual family income" }),
+      familyMembersCount: "Family members", familyType: "Family type", familySituation: "Family situation", annualIncome: "Annual family income"
+    }),
     familyMembers,
-    section("Address and residence", { permanentAddress: "Permanent address", sameAsPermanent: "Current address same as permanent",
+    section("Address and residence", {
+      permanentAddress: "Permanent address", sameAsPermanent: "Current address same as permanent",
       currentAddress: "Current address", villageTown: "Village or town", district: "District", state: "State", pincode: "PIN code",
-      residenceType: "Residence type", rentAmount: "Rent", collegeDistance: "Distance to college" }),
+      residenceType: "Residence type", rentAmount: "Rent", collegeDistance: "Distance to college"
+    }),
     schooling("tenth", "Class 10 marks"), schooling("eleventh", "Class 11 marks"), schooling("twelfth", "Class 12 marks"),
-    section("Higher education preferences", { mediumOfInstruction: "Medium of instruction",
+    section("Higher education preferences", {
+      mediumOfInstruction: "Medium of instruction",
       engineeringCutoff: "Engineering cutoff", paramedicalCutoff: "Paramedical cutoff", firstGraduate: "First-generation graduate",
       preferredDegree: "Preferred degree", preferredBranch: "First course preference", secondBranch: "Second course preference",
       preferredCollegeLocation: "Preferred college or location", hostelRequired: "Hostel required", careerGoal: "Career goal",
-      declarationAgreed: "Applicant declaration agreed" }),
+      declarationAgreed: "Applicant declaration agreed"
+    }),
   ];
 }
 
@@ -112,7 +122,7 @@ async function autoAdvanceExpiredOrientations() {
           meetLink = meetingResult?.meetLink || meetingResult?.hangoutLink || "";
           meetTime = meetingResult?.startTime || "";
           meetEventId = meetingResult?.eventId || "";
-        } catch {}
+        } catch { }
       }
 
       const updatedRemarks = {
@@ -204,7 +214,7 @@ async function getAllApplications(req, res) {
         } else if (typeof app.additional_remarks === "string") {
           try {
             ext = JSON.parse(app.additional_remarks.trim());
-          } catch {}
+          } catch { }
         }
       }
 
@@ -301,15 +311,15 @@ async function getAllApplications(req, res) {
       draft: applications ? applications.filter((a) => a.status === "draft").length : 0,
       under_review: applications
         ? applications.filter((a) => a.status === "under_review" || a.status === "telephonic_done")
-            .length
+          .length
         : 0,
       shortlisted: applications
         ? applications.filter((a) => a.status === "shortlisted" || a.status === "home_visit_done")
-            .length
+          .length
         : 0,
       selected: applications
         ? applications.filter((a) => a.status === "selected")
-            .length
+          .length
         : 0,
       rejected: applications ? applications.filter((a) => a.status === "rejected").length : 0,
     };
@@ -355,7 +365,7 @@ async function getApplicationById(req, res) {
       } else if (typeof application.additional_remarks === "string") {
         try {
           ext = JSON.parse(application.additional_remarks.trim());
-        } catch {}
+        } catch { }
       }
     }
 
@@ -522,7 +532,7 @@ async function updateApplicationStatus(req, res) {
     }
 
     if (status === "selected" &&
-        !["video_interview_done", "shortlisted", "direct_interview_in_progress", "direct_interview_done", "selected"].includes(existing?.status)) {
+      !["video_interview_done", "shortlisted", "direct_interview_in_progress", "direct_interview_done", "selected"].includes(existing?.status)) {
       return res.status(409).json({ success: false, message: "Complete the final direct interview before approving admission." });
     }
 
@@ -858,23 +868,23 @@ async function updateVolunteerSuggestion(req, res) {
       additional_remarks: JSON.stringify(additionalRemarks),
       ...(phase === "physical"
         ? {
-            physical_volunteer_suggestion: suggestion,
-            physical_volunteer_name: volunteer_name,
-            physical_volunteer_email: volunteer_email,
-            physical_volunteer_phone: volunteer_phone,
-            physical_volunteer_role: volunteer_role,
-            physical_volunteer_affiliation: volunteer_affiliation,
-          }
+          physical_volunteer_suggestion: suggestion,
+          physical_volunteer_name: volunteer_name,
+          physical_volunteer_email: volunteer_email,
+          physical_volunteer_phone: volunteer_phone,
+          physical_volunteer_role: volunteer_role,
+          physical_volunteer_affiliation: volunteer_affiliation,
+        }
         : {
-            volunteer_suggestion: suggestion,
-            volunteer_name: volunteer_name,
-            tele_volunteer_suggestion: suggestion,
-            tele_volunteer_name: volunteer_name,
-            tele_volunteer_email: volunteer_email,
-            tele_volunteer_phone: volunteer_phone,
-            tele_volunteer_role: volunteer_role,
-            tele_volunteer_affiliation: volunteer_affiliation,
-          }),
+          volunteer_suggestion: suggestion,
+          volunteer_name: volunteer_name,
+          tele_volunteer_suggestion: suggestion,
+          tele_volunteer_name: volunteer_name,
+          tele_volunteer_email: volunteer_email,
+          tele_volunteer_phone: volunteer_phone,
+          tele_volunteer_role: volunteer_role,
+          tele_volunteer_affiliation: volunteer_affiliation,
+        }),
     };
 
     const data = await ApplicationModel.update(targetId, updatePayload, phase === "physical" ? existing.updated_at : undefined);
@@ -966,7 +976,7 @@ async function assignVolunteer(req, res) {
     const updatePayload = {};
 
     if (phase === "physical") {
-      if (!["televerification_done","telephonic_done","physical_verification_in_progress"].includes(existing?.status)) return res.status(409).json({ success: false, message: "Complete televerification before assigning a home visit." });
+      if (!["televerification_done", "telephonic_done", "physical_verification_in_progress"].includes(existing?.status)) return res.status(409).json({ success: false, message: "Complete televerification before assigning a home visit." });
       additionalRemarks.physical_volunteer_name = name;
       if (email) additionalRemarks.physical_volunteer_email = email;
       if (phone) additionalRemarks.physical_volunteer_phone = phone;
@@ -1126,7 +1136,7 @@ async function deleteApplication(req, res) {
           if (application.additional_remarks.startsWith("{")) {
             ext = JSON.parse(application.additional_remarks);
           }
-        } catch {}
+        } catch { }
       }
       const s3KeysToDelete = [
         application.document_10th_marksheet,

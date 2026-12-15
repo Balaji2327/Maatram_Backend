@@ -12,8 +12,7 @@ const sections = {
   "Residence": "permanentAddress currentAddress sameAsPermanent villageTown district state pincode residenceType rentAmount collegeDistance",
   "Schooling": "tenthSchool tenthSchoolAddress tenthYear tenthBoard tenthSubjects tenthTotalMarks tenthMaxMarks tenthPercentage eleventhSchool eleventhSchoolAddress eleventhBoard eleventhStream eleventhPassYear eleventhSubjects eleventhTotalMarks eleventhMaxMarks eleventhPercentage twelfthSchool twelfthSchoolAddress twelfthYear twelfthBoard twelfthStream twelfthSubjects twelfthTotalMarks twelfthMaxMarks twelfthPercentage engineeringCutoff paramedicalCutoff mediumOfInstruction",
   "Study preferences": "preferredDegree preferredBranch secondBranch preferredCourses preferredCollegeLocation preferredDistricts hostelRequired firstGraduate careerGoal",
-  "Finances and goals": "incomeSources familyDebts educationLoans affordabilityWithoutSupport financialDifficulties whyNeedSupport orphan singleParent firstGenerationLearner differentlyAbled specialCircumstances careerAmbition willingToRelocateTN futureGoals declarationAgreed",
-  "Application documents": "studentPhoto document10thMarksheet document12thMarksheet documentAadhaarCard",
+  "Application documents": "studentPhoto document10thMarksheet document12thMarksheet documentAadhaarCard admissionDocument",
 };
 const fields = Object.values(sections).flatMap(group => group.split(" "));
 const readOnly = new Set(("applicationNumber submittedAt email cgpa declarationAgreed engineeringCutoff paramedicalCutoff tenthSubjects eleventhSubjects twelfthSubjects preferredCourses preferredDistricts " + sections["Application documents"]).split(" "));
@@ -33,10 +32,12 @@ async function loadScholar(req, res, next) {
 function buildProfile({ user, app }) {
   const meta = user.user_metadata || {};
   const form = app ? mapDbToFormData(app) : {};
-  const base = { ...form, email: form.email || user.email, fullName: form.fullName || meta.full_name,
+  const base = {
+    ...form, email: form.email || user.email, fullName: form.fullName || meta.full_name,
     mobileNumber: form.mobileNumber || meta.phone || user.phone, collegeName: meta.college_name || meta.college,
     degreeBranch: meta.degree_branch || meta.degree, currentYear: meta.current_year, rollNumber: meta.roll_number,
-    attendance: meta.attendance, cgpa: meta.cgpa };
+    attendance: meta.attendance, cgpa: meta.cgpa
+  };
   const values = Object.fromEntries(fields.map(key => [key, (!readOnly.has(key) ? meta["scholar_" + key] : undefined) ?? base[key] ?? ""]));
   for (const person of ["father", "mother", "guardian"]) {
     const field = person + "AnnualIncome";
@@ -69,7 +70,7 @@ function validChange(key, value) {
 async function saveProfile(req, res, next) {
   const changes = req.body.changes;
   if (!changes || typeof changes !== "object" || Array.isArray(changes) ||
-      Object.entries(changes).some(([key, value]) => !validChange(key, value))) {
+    Object.entries(changes).some(([key, value]) => !validChange(key, value))) {
     return res.status(400).json({ success: false, message: "Invalid profile fields." });
   }
   try {
@@ -84,9 +85,9 @@ async function saveProfile(req, res, next) {
 
 async function uploadMarksheet(req, res, next) {
   const { semester, exam, file } = req.body;
-  if (!Number.isInteger(semester) || semester < 1 || semester > 8 || !["CAT 1","CAT 2","CAT 3","Semester Exam"].includes(exam) ||
-      typeof file !== "string" || !/^data:(application\/pdf|image\/(png|jpeg));base64,[A-Za-z0-9+/]+=*$/.test(file) ||
-      Buffer.byteLength(file.slice(file.indexOf(",")+1), "base64") > 5 * 1024 * 1024) {
+  if (!Number.isInteger(semester) || semester < 1 || semester > 8 || !["CAT 1", "CAT 2", "CAT 3", "Semester Exam"].includes(exam) ||
+    typeof file !== "string" || !/^data:(application\/pdf|image\/(png|jpeg));base64,[A-Za-z0-9+/]+=*$/.test(file) ||
+    Buffer.byteLength(file.slice(file.indexOf(",") + 1), "base64") > 5 * 1024 * 1024) {
     return res.status(400).json({ success: false, message: "Choose a PDF, PNG or JPEG up to 5 MB and a valid semester and exam." });
   }
   try {

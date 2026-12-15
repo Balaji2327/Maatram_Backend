@@ -163,16 +163,16 @@ function mapFormDataToDb(formData) {
     eleventh_percentage: formData.eleventhPercentage ? parseFloat(formData.eleventhPercentage) : null,
 
     // 12th Standard
-    twelfth_school_name: formData.twelfthSchool ?? formData.twelfthSchoolName,
-    twelfth_school_address: formData.twelfthSchoolAddress,
-    twelfth_board: formData.twelfthBoard,
-    twelfth_pass_year: formData.twelfthYear ?? formData.twelfthPassYear,
-    twelfth_group: formData.twelfthStream ?? formData.twelfthGroup,
-    twelfth_subjects: formData.twelfthSubjects || [],
-    twelfth_total_marks: formData.twelfthTotalMarks ? parseFloat(formData.twelfthTotalMarks) : null,
-    twelfth_max_marks: formData.twelfthMaxMarks ? parseFloat(formData.twelfthMaxMarks) : null,
-    twelfth_percentage: formData.twelfthPercentage ? parseFloat(formData.twelfthPercentage) : null,
-    twelfth_cutoff: formData.twelfthCutoff ? parseFloat(formData.twelfthCutoff) : null,
+    twelfth_school_name: formData.twelfthSchool ?? formData.twelfthSchoolName ?? formData.TwelfthSchool ?? formData.TwelfthSchoolName,
+    twelfth_school_address: formData.twelfthSchoolAddress ?? formData.TwelfthSchoolAddress,
+    twelfth_board: formData.twelfthBoard ?? formData.TwelfthBoard,
+    twelfth_pass_year: formData.twelfthYear ?? formData.twelfthPassYear ?? formData.TwelfthYear ?? formData.TwelfthPassYear,
+    twelfth_group: formData.twelfthStream ?? formData.twelfthGroup ?? formData.TwelfthStream ?? formData.TwelfthGroup,
+    twelfth_subjects: formData.twelfthSubjects || formData.TwelfthSubjects || [],
+    twelfth_total_marks: (formData.twelfthTotalMarks || formData.TwelfthTotalMarks) ? parseFloat(formData.twelfthTotalMarks || formData.TwelfthTotalMarks) : null,
+    twelfth_max_marks: (formData.twelfthMaxMarks || formData.TwelfthMaxMarks) ? parseFloat(formData.twelfthMaxMarks || formData.TwelfthMaxMarks) : null,
+    twelfth_percentage: (formData.twelfthPercentage || formData.TwelfthPercentage) ? parseFloat(formData.twelfthPercentage || formData.TwelfthPercentage) : null,
+    twelfth_cutoff: (formData.twelfthCutoff || formData.TwelfthCutoff) ? parseFloat(formData.twelfthCutoff || formData.TwelfthCutoff) : null,
 
     // Preferences
     preferred_degree: formData.preferredDegree,
@@ -334,6 +334,7 @@ function mapDbToFormData(record) {
     document10thMarksheet: StorageService.getMediaUrl(row.document_10th_marksheet || ""),
     document12thMarksheet: StorageService.getMediaUrl(row.document_12th_marksheet || ""),
     documentAadhaarCard: StorageService.getMediaUrl(row.document_aadhaar_card || ""),
+    admissionDocument: StorageService.getMediaUrl(ext.admission_document_key || ""),
 
     // Raw S3 Keys
     s3_student_photo_key: ext.studentPhoto || "",
@@ -369,7 +370,7 @@ function mapDbToFormData(record) {
 async function getMyApplication(req, res) {
   try {
     const { autoAdvanceExpiredOrientations } = require("./adminApplicationsController");
-    await autoAdvanceExpiredOrientations().catch(() => {});
+    await autoAdvanceExpiredOrientations().catch(() => { });
     const userId = req.user.id;
 
     const { data: app, error } = await supabaseAdmin
@@ -551,7 +552,7 @@ async function submitApplication(req, res) {
 async function getStatus(req, res) {
   try {
     const { autoAdvanceExpiredOrientations } = require("./adminApplicationsController");
-    await autoAdvanceExpiredOrientations().catch(() => {});
+    await autoAdvanceExpiredOrientations().catch(() => { });
     const userId = req.user.id;
 
     const { data: record } = await supabaseAdmin
