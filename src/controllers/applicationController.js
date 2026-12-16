@@ -330,14 +330,14 @@ function mapDbToFormData(record) {
     hostelRequired: yesNo(row.hostel_required),
 
     // H. Document Uploads (Resolved to streamable URLs, preserving S3 keys)
-    studentPhoto: StorageService.getMediaUrl(ext.studentPhoto || ""),
+    studentPhoto: StorageService.getMediaUrl(ext.studentPhoto || row.student_photo || ""),
     document10thMarksheet: StorageService.getMediaUrl(row.document_10th_marksheet || ""),
     document12thMarksheet: StorageService.getMediaUrl(row.document_12th_marksheet || ""),
     documentAadhaarCard: StorageService.getMediaUrl(row.document_aadhaar_card || ""),
     admissionDocument: StorageService.getMediaUrl(ext.admission_document_key || ""),
 
     // Raw S3 Keys
-    s3_student_photo_key: ext.studentPhoto || "",
+    s3_student_photo_key: ext.studentPhoto || row.student_photo || "",
     s3_document_10th_key: row.document_10th_marksheet || "",
     s3_document_12th_key: row.document_12th_marksheet || "",
     s3_document_aadhaar_key: row.document_aadhaar_card || "",
