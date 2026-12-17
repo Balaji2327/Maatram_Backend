@@ -11,7 +11,7 @@ const sections = {
   "Family and siblings": "fatherName fatherOccupation fatherAnnualIncome fatherEmploymentStatus motherName motherOccupation motherAnnualIncome motherEmploymentStatus annualIncome familyMembersCount familyType familySituation guardianName guardianRelation guardianOccupation guardianAnnualIncome siblingCount siblingsStudyingCount siblings",
   "Residence": "permanentAddress currentAddress sameAsPermanent villageTown district state pincode residenceType rentAmount collegeDistance",
   "Schooling": "tenthSchool tenthSchoolAddress tenthYear tenthBoard tenthSubjects tenthTotalMarks tenthMaxMarks tenthPercentage eleventhSchool eleventhSchoolAddress eleventhBoard eleventhStream eleventhPassYear eleventhSubjects eleventhTotalMarks eleventhMaxMarks eleventhPercentage twelfthSchool twelfthSchoolAddress twelfthYear twelfthBoard twelfthStream twelfthSubjects twelfthTotalMarks twelfthMaxMarks twelfthPercentage engineeringCutoff paramedicalCutoff mediumOfInstruction",
-  "Study preferences": "preferredDegree preferredBranch secondBranch preferredCourses preferredCollegeLocation preferredDistricts hostelRequired firstGraduate careerGoal",
+  "Study preferences": "preferredDegree preferredBranch secondBranch preferredCourses preferredCollegeLocation preferredDistricts hostelRequired firstGraduate sevenPointFiveEligible careerGoal",
   "Application documents": "studentPhoto document10thMarksheet document12thMarksheet documentAadhaarCard admissionDocument",
 };
 const fields = Object.values(sections).flatMap(group => group.split(" "));

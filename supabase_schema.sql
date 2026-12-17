@@ -54,6 +54,7 @@ CREATE TABLE IF NOT EXISTS public.applications (
     single_parent BOOLEAN DEFAULT false,
     orphan BOOLEAN DEFAULT false,
     differently_abled BOOLEAN DEFAULT false,
+    seven_point_five_eligible BOOLEAN DEFAULT false,
 
     -- Siblings Information
     sibling_count VARCHAR(20),
@@ -740,4 +741,5 @@ ALTER TABLE public.applications
     ADD COLUMN IF NOT EXISTS orientation_meet_link TEXT,
     ADD COLUMN IF NOT EXISTS orientation_start_at TIMESTAMP WITH TIME ZONE,
     ADD COLUMN IF NOT EXISTS orientation_end_at TIMESTAMP WITH TIME ZONE,
-    ADD COLUMN IF NOT EXISTS orientation_completed_at TIMESTAMP WITH TIME ZONE;
+    ADD COLUMN IF NOT EXISTS orientation_completed_at TIMESTAMP WITH TIME ZONE,
+    ADD COLUMN IF NOT EXISTS seven_point_five_eligible BOOLEAN DEFAULT false;

@@ -74,6 +74,7 @@ const admissionColumns = {
   careerGoal: "career_goal",
   declarationAgreed: "declaration_agreed",
   studentPhoto: "student_photo",
+  sevenPointFiveEligible: "seven_point_five_eligible",
 };
 
 function mapFormDataToDb(formData) {
@@ -104,6 +105,7 @@ function mapFormDataToDb(formData) {
     secondBranch: formData.secondBranch || "",
     preferredCollegeLocation: formData.preferredCollegeLocation || "",
     studentPhoto: formData.studentPhoto || "",
+    sevenPointFiveEligible: yes(formData.sevenPointFiveEligible),
   };
 
   return {
@@ -137,6 +139,7 @@ function mapFormDataToDb(formData) {
     housing_status: formData.residenceType || formData.housingStatus,
     rent_amount: formData.rentAmount || null,
     first_graduate: yes(formData.firstGraduate),
+    seven_point_five_eligible: yes(formData.sevenPointFiveEligible),
     single_parent: formData.singleParent == null ? formData.familySituation === "Single parent" : yes(formData.singleParent) || ["Single Mother", "Single Father"].includes(formData.singleParent),
     orphan: formData.orphan == null ? formData.familySituation === "Orphan" : yes(formData.orphan),
     differently_abled: yes(formData.differentlyAbled),
@@ -321,6 +324,7 @@ function mapDbToFormData(record) {
     engineeringCutoff: row.engineering_cutoff?.toString() || "",
     paramedicalCutoff: row.paramedical_cutoff?.toString() || "",
     firstGraduate: yesNo(row.first_graduate ?? ext.firstGraduate),
+    sevenPointFiveEligible: Boolean(row.seven_point_five_eligible ?? ext.sevenPointFiveEligible),
     preferredDegree: row.preferred_degree || "",
     preferredBranch: primaryCourse,
     secondBranch: secondaryCourse,

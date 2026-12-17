@@ -62,6 +62,7 @@ function applicationReview(row) {
     section("Higher education preferences", {
       mediumOfInstruction: "Medium of instruction",
       engineeringCutoff: "Engineering cutoff", paramedicalCutoff: "Paramedical cutoff", firstGraduate: "First-generation graduate",
+      sevenPointFiveEligible: "7.5% Eligibility Criteria",
       preferredDegree: "Preferred degree", preferredBranch: "First course preference", secondBranch: "Second course preference",
       preferredCollegeLocation: "Preferred college or location", hostelRequired: "Hostel required", careerGoal: "Career goal",
       declarationAgreed: "Applicant declaration agreed"
@@ -273,6 +274,7 @@ async function getAllApplications(req, res) {
         panel_assigned_at: ext.panel_assigned_at || "",
         // Resolved Media / Document URLs
         studentPhoto: StorageService.getMediaUrl(ext.studentPhoto || app.student_photo || ""),
+        seven_point_five_eligible: Boolean(app.seven_point_five_eligible ?? ext.sevenPointFiveEligible),
         document10thMarksheet: StorageService.getMediaUrl(app.document_10th_marksheet || ""),
         document12thMarksheet: StorageService.getMediaUrl(app.document_12th_marksheet || ""),
         documentAadhaarCard: StorageService.getMediaUrl(app.document_aadhaar_card || ""),
@@ -426,6 +428,7 @@ async function getApplicationById(req, res) {
         panel_assigned_at: ext.panel_assigned_at || "",
         // Resolved Media / Document URLs
         studentPhoto: StorageService.getMediaUrl(ext.studentPhoto || application.student_photo || ""),
+        seven_point_five_eligible: Boolean(application.seven_point_five_eligible ?? ext.sevenPointFiveEligible),
         document10thMarksheet: StorageService.getMediaUrl(application.document_10th_marksheet || ""),
         document12thMarksheet: StorageService.getMediaUrl(application.document_12th_marksheet || ""),
         documentAadhaarCard: StorageService.getMediaUrl(application.document_aadhaar_card || ""),
