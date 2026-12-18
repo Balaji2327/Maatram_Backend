@@ -595,6 +595,132 @@ info@maatram.tech
 
     return { success: false, message: "No email transporter configured" };
   }
+
+  static async _deliverEmail({ toEmail, subject, textContent, htmlContent }) {
+    if (!toEmail) return { success: false, message: "Missing recipient email" };
+    const fromEmail = process.env.FROM_EMAIL || process.env.SMTP_USER || "noreply@maatramfoundation.com";
+    const fromName = process.env.FROM_NAME || "Maatram Educational & Charitable Trust";
+    const resendKey = process.env.RESEND_API_KEY;
+
+    if (resendKey) {
+      try {
+        const response = await fetch("https://api.resend.com/emails", {
+          method: "POST",
+          headers: {
+            "Authorization": `Bearer ${resendKey}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            from: `${fromName} <${fromEmail}>`,
+            to: Array.isArray(toEmail) ? toEmail : [toEmail],
+            subject,
+            text: textContent,
+            html: htmlContent,
+          }),
+          signal: AbortSignal.timeout(10000),
+        });
+        const result = await response.json();
+        if (response.ok && result.id) {
+          return { success: true, id: result.id, method: "resend_api" };
+        }
+      } catch (apiErr) {
+        console.warn("Anchor email Resend failed, trying SMTP:", apiErr.message);
+      }
+    }
+
+    const transporter = EmailService.getTransporter();
+    if (transporter) {
+      try {
+        const info = await transporter.sendMail({
+          from: `"${fromName}" <${fromEmail}>`,
+          to: toEmail,
+          subject,
+          text: textContent,
+          html: htmlContent,
+        });
+        return { success: true, messageId: info.messageId, method: "smtp" };
+      } catch (smtpErr) {
+        console.warn("Anchor email SMTP failed:", smtpErr.message);
+        return { success: false, error: smtpErr.message };
+      }
+    }
+    return { success: false, message: "No email transporter configured" };
+  }
+
+  static async sendAnchorGroupCreatedEmail({ toEmail, studentName, anchorName, groupName, collegeName }) {
+    const safeName = studentName || "Scholar";
+    const subject = `Your Anchor ${anchorName} created a group for you (${groupName})`;
+    const portalUrl = process.env.STUDENT_PORTAL_URL || "https://maatramites.tech";
+    const textContent = [
+      `Dear ${safeName},`,
+      ``,
+      `Your Anchor ${anchorName} has created a group "${groupName}" for you (${collegeName || "Maatram Scholar"}).`,
+      `You have been automatically added to this group along with the Maatram Admin.`,
+      ``,
+      `Check your Student Portal (${portalUrl}) for upcoming monthly Anchor Meet links and updates.`,
+      ``,
+      `Best regards,`,
+      `Maatram Educational & Charitable Trust`,
+    ].join("\n");
+
+    const htmlContent = `
+      <div style="font-family: Arial, sans-serif; color: #111; max-width: 600px; margin: 0 auto; border: 1px solid #e5e5e5; border-radius: 10px; overflow: hidden;">
+        <div style="background: #F7BC0F; padding: 18px 24px;">
+          <h2 style="margin: 0; font-size: 18px; color: #000;">New Anchor Group Created</h2>
+        </div>
+        <div style="padding: 24px; line-height: 1.6; font-size: 14px;">
+          <p>Dear <strong>${safeName}</strong>,</p>
+          <p>Your Anchor <strong>${anchorName}</strong> has created a group <strong>${groupName}</strong> for you${collegeName ? ` (${collegeName})` : ""}.</p>
+          <p>You have been automatically added to this group along with the Maatram Admin.</p>
+          <p>Please log in to your Student Portal (<a href="${portalUrl}" style="color: #000; font-weight: bold;">${portalUrl}</a>) to view group updates and upcoming monthly Anchor Meets.</p>
+        </div>
+      </div>
+    `;
+    return EmailService._deliverEmail({ toEmail, subject, textContent, htmlContent });
+  }
+
+  static async sendAnchorMeetScheduledEmail({ toEmail, studentName, anchorName, groupName, collegeName, meetTitle, meetLink, startAt, endAt }) {
+    const safeName = studentName || "Scholar";
+    const subject = `Monthly Anchor Meet Scheduled: ${meetTitle} (${groupName})`;
+    const portalUrl = process.env.STUDENT_PORTAL_URL || "https://maatramites.tech";
+    const startText = startAt ? new Date(startAt).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" }) : "";
+    const endText = endAt ? new Date(endAt).toLocaleTimeString("en-IN", { timeStyle: "short" }) : "";
+    const textContent = [
+      `Dear ${safeName},`,
+      ``,
+      `Your Anchor ${anchorName} has scheduled a mandatory monthly Anchor Meet for "${groupName}"${collegeName ? ` (${collegeName})` : ""}.`,
+      ``,
+      `Meeting: ${meetTitle}`,
+      `Timing: ${startText}${endText ? ` – ${endText}` : ""}`,
+      `Google Meet Link: ${meetLink}`,
+      ``,
+      `This link is also available in your Student Portal (${portalUrl}).`,
+      ``,
+      `Best regards,`,
+      `Maatram Educational & Charitable Trust`,
+    ].join("\n");
+
+    const htmlContent = `
+      <div style="font-family: Arial, sans-serif; color: #111; max-width: 600px; margin: 0 auto; border: 1px solid #e5e5e5; border-radius: 10px; overflow: hidden;">
+        <div style="background: #F7BC0F; padding: 18px 24px;">
+          <h2 style="margin: 0; font-size: 18px; color: #000;">Monthly Anchor Meet Scheduled</h2>
+        </div>
+        <div style="padding: 24px; line-height: 1.6; font-size: 14px;">
+          <p>Dear <strong>${safeName}</strong>,</p>
+          <p>Your Anchor <strong>${anchorName}</strong> has scheduled a monthly meet for group <strong>${groupName}</strong>${collegeName ? ` (${collegeName})` : ""}.</p>
+          <div style="background: #f9f9f9; border: 1px solid #e5e5e5; border-radius: 8px; padding: 14px; margin: 16px 0;">
+            <div><strong>Topic:</strong> ${meetTitle}</div>
+            <div><strong>Timing:</strong> ${startText}${endText ? ` – ${endText}` : ""}</div>
+            <div style="margin-top: 10px;">
+              <a href="${meetLink}" style="display: inline-block; background: #000; color: #F7BC0F; text-decoration: none; font-weight: bold; padding: 10px 16px; border-radius: 6px;">Join Google Meet</a>
+            </div>
+          </div>
+          <p style="font-size: 12px; color: #555;">You can also access this link anytime in your Student Portal (${portalUrl}).</p>
+        </div>
+      </div>
+    `;
+    return EmailService._deliverEmail({ toEmail, subject, textContent, htmlContent });
+  }
 }
 
 module.exports = { EmailService };

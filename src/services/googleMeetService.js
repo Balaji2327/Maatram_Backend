@@ -6,6 +6,8 @@ require("dotenv").config();
  * using OAuth2 Refresh Token (native Node.js https fetch - no external npm dependencies required).
  */
 class GoogleMeetService {
+  static _lastTokenError = "";
+
   /**
    * Exchanges the stored REFRESH_TOKEN for a temporary ACCESS_TOKEN
    */
@@ -13,8 +15,10 @@ class GoogleMeetService {
     const clientId = process.env.GOOGLE_CLIENT_ID;
     const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
     const refreshToken = process.env.GOOGLE_REFRESH_TOKEN;
+    this._lastTokenError = "";
 
     if (!clientId || !clientSecret || !refreshToken) {
+      this._lastTokenError = "Missing GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, or GOOGLE_REFRESH_TOKEN in Backend/.env";
       console.warn("[GoogleMeetService] Missing Google OAuth credentials in .env. Falling back to synthetic Meet link.");
       return null;
     }
@@ -45,10 +49,12 @@ class GoogleMeetService {
               if (data.access_token) {
                 resolve(data.access_token);
               } else {
+                this._lastTokenError = data.error_description || data.error || "Google rejected GOOGLE_REFRESH_TOKEN";
                 console.error("[GoogleMeetService] Failed to obtain access token:", data);
                 resolve(null);
               }
             } catch (err) {
+              this._lastTokenError = err.message;
               console.error("[GoogleMeetService] Token parsing error:", err.message);
               resolve(null);
             }
@@ -57,6 +63,7 @@ class GoogleMeetService {
       );
 
       req.on("error", (err) => {
+        this._lastTokenError = err.message;
         console.error("[GoogleMeetService] Token request error:", err.message);
         resolve(null);
       });
@@ -98,6 +105,7 @@ class GoogleMeetService {
     ).map((email) => ({ email }));
 
     const accessToken = await this.getAccessToken();
+    let apiError = accessToken ? "" : (this._lastTokenError || "Google OAuth token could not be obtained");
 
     // If Google API credentials are valid and access token acquired
     if (accessToken) {
@@ -175,6 +183,7 @@ class GoogleMeetService {
           };
         }
       } catch (err) {
+        apiError = err.message || "Google Calendar API call failed";
         console.error("[GoogleMeetService] Google Calendar API call failed, generating fallback room:", err.message);
       }
     }
@@ -192,6 +201,8 @@ class GoogleMeetService {
       meetLink: generatedMeetLink,
       eventId: `event_${Date.now()}`,
       scheduledTime: startTime.toISOString(),
+      isFallback: true,
+      error: apiError,
     };
   }
 }

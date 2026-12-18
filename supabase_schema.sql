@@ -743,3 +743,59 @@ ALTER TABLE public.applications
     ADD COLUMN IF NOT EXISTS orientation_end_at TIMESTAMP WITH TIME ZONE,
     ADD COLUMN IF NOT EXISTS orientation_completed_at TIMESTAMP WITH TIME ZONE,
     ADD COLUMN IF NOT EXISTS seven_point_five_eligible BOOLEAN DEFAULT false;
+
+-- =========================================================================
+-- Alumni Anchor & College Mentorship Tables
+-- =========================================================================
+CREATE TABLE IF NOT EXISTS public.anchor_requests (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    alumni_user_id UUID,
+    alumni_name VARCHAR(255) NOT NULL,
+    alumni_email VARCHAR(255) NOT NULL UNIQUE,
+    alumni_phone VARCHAR(50),
+    alumni_batch VARCHAR(50),
+    alumni_company VARCHAR(255),
+    preferred_college VARCHAR(255),
+    motivation TEXT,
+    status VARCHAR(50) DEFAULT 'pending', -- 'pending', 'assigned', 'rejected'
+    assigned_college VARCHAR(255),
+    assigned_year VARCHAR(50),
+    assigned_by VARCHAR(255),
+    assigned_at TIMESTAMP WITH TIME ZONE,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS public.anchor_groups (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    anchor_email VARCHAR(255) NOT NULL,
+    anchor_name VARCHAR(255) NOT NULL,
+    college_name VARCHAR(255) NOT NULL,
+    assigned_year VARCHAR(50),
+    group_name VARCHAR(255) NOT NULL,
+    includes_admin BOOLEAN DEFAULT true,
+    students JSONB DEFAULT '[]'::jsonb,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS public.anchor_meets (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    group_id UUID NOT NULL REFERENCES public.anchor_groups(id) ON DELETE CASCADE,
+    anchor_email VARCHAR(255) NOT NULL,
+    anchor_name VARCHAR(255) NOT NULL,
+    college_name VARCHAR(255) NOT NULL,
+    assigned_year VARCHAR(50),
+    title VARCHAR(255) NOT NULL,
+    meet_month VARCHAR(50),
+    meet_link TEXT NOT NULL,
+    event_id VARCHAR(255),
+    start_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    end_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    discussion_notes TEXT,
+    discussion_submitted_at TIMESTAMP WITH TIME ZONE,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+ALTER TABLE public.anchor_requests ADD COLUMN IF NOT EXISTS assigned_year VARCHAR(50);
+ALTER TABLE public.anchor_groups ADD COLUMN IF NOT EXISTS assigned_year VARCHAR(50);
+ALTER TABLE public.anchor_meets ADD COLUMN IF NOT EXISTS assigned_year VARCHAR(50);

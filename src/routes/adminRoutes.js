@@ -3,6 +3,7 @@ const { JwtService } = require("../services/jwtService");
 const { authenticateToken } = require("../middleware/authMiddleware");
 const router = express.Router();
 const adminController = require("../controllers/adminController");
+const anchorController = require("../controllers/anchorController");
 const { authenticateAdminToken } = require("../middleware/adminAuthMiddleware");
 
 // Admin Authentication (Public)
@@ -100,5 +101,16 @@ router.get("/volunteers/status/:email", adminController.checkVolunteerStatus);
 
 // Media Streaming Proxy (Streams S3 assets directly to browsers)
 router.get(/^\/media\/(.+)$/, adminController.streamMedia);
+
+// Alumni Anchor & College Mentorship Routes
+router.post("/anchors/register", authenticateToken, anchorController.registerAnchor);
+router.get("/anchors/me", authenticateToken, anchorController.getMyAnchorWorkspace);
+router.post("/anchors/groups", authenticateToken, anchorController.createAnchorGroup);
+router.post("/anchors/meets/generate-link", authenticateToken, anchorController.generateAnchorMeetLink);
+router.post("/anchors/meets", authenticateToken, anchorController.createAnchorMeet);
+router.patch("/anchors/meets/:meetId/discussion", authenticateToken, anchorController.submitMeetDiscussion);
+router.get("/anchors/student-meets", authenticateToken, anchorController.getStudentAnchorMeets);
+router.get("/anchors/requests", requireSignedAdmin, anchorController.getAllAnchorRequests);
+router.patch("/anchors/requests/:id/assign", requireSignedAdmin, anchorController.assignCollegeToAnchor);
 
 module.exports = router;

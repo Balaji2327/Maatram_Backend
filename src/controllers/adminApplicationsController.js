@@ -5,6 +5,7 @@ const { ApplicationModel, admissionStatus, familyAnnualIncome } = require("../mo
 const { StorageService } = require("../services/storageService");
 const { EmailService } = require("../services/emailService");
 const { GoogleMeetService } = require("../services/googleMeetService");
+const { scoreApplication, resolveEffectiveCutoff } = require("../services/applicationScoringService");
 
 // Use the applicant portal's saved-field mapping for both administrative and assigned reviews.
 function applicationReview(row) {
@@ -179,7 +180,6 @@ async function getAllApplications(req, res) {
     // 2. Fresh signups who only have an empty registration placeholder (status is draft without submitted form details)
     const applications = (rawApplications || []).filter((app) => {
       const isExistingStudentOrAlumni =
-        app.current_stage === "admitted" ||
         app.application_number?.startsWith("MF-SCH-") ||
         app.application_number?.startsWith("MF-ALUM-") ||
         app.email?.includes("@student.") ||
@@ -220,12 +220,17 @@ async function getAllApplications(req, res) {
       }
 
       const resolvedPhotos = displayPhotos(storedPhotos(app, ext));
+      const computedIncome = familyAnnualIncome(app, ext);
+      const effectiveCutoff = resolveEffectiveCutoff(app, ext);
+      const scoreMeta = scoreApplication(app, ext, computedIncome);
 
       return {
         ...app,
         ...ext,
+        ...scoreMeta,
+        twelfth_cutoff: app.twelfth_cutoff ?? effectiveCutoff,
         reviewSections: applicationReview(app),
-        family_annual_income: familyAnnualIncome(app, ext),
+        family_annual_income: computedIncome,
         volunteer_suggestion: ext.volunteer_suggestion || app.volunteer_suggestion || ext.tele_volunteer_suggestion || "",
         volunteer_name: ext.volunteer_name || app.volunteer_name || ext.tele_volunteer_name || "",
         tele_volunteer_name: ext.tele_volunteer_name || ext.volunteer_name || app.volunteer_name || "",
@@ -433,6 +438,8 @@ async function getApplicationById(req, res) {
         document12thMarksheet: StorageService.getMediaUrl(application.document_12th_marksheet || ""),
         documentAadhaarCard: StorageService.getMediaUrl(application.document_aadhaar_card || ""),
         admission_document_url: StorageService.getMediaUrl(ext.admission_document_key || ""),
+        twelfth_cutoff: application.twelfth_cutoff ?? resolveEffectiveCutoff(application, ext),
+        ...scoreApplication(application, ext, familyAnnualIncome(application, ext)),
       },
     });
   } catch (err) {

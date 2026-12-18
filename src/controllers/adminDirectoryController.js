@@ -225,6 +225,7 @@ async function saveStudentAcademicRecords(req, res) {
 }
 
 module.exports = {
+  listAllAuthUsers,
   getAllStudents,
   getAllAlumni,
   getStudentAcademicRecords,
