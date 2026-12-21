@@ -114,31 +114,53 @@ function scoreFamilyPriority(app = {}, ext = {}) {
   const isSingleParent =
     toBool(app.single_parent ?? ext.singleParent) ||
     familySituation.includes("single");
-  const isFemale = gender === "female" || gender === "f" || gender === "girl";
-  const isMale = gender === "male" || gender === "m" || gender === "boy";
+  const isDifferentlyAbled = toBool(app.differently_abled ?? ext.differentlyAbled);
+  const isTransgender =
+    gender.includes("trans") || gender.includes("non-binary") || gender.includes("nonbinary") || gender.includes("third");
+  const isFemale = !isTransgender && (gender === "female" || gender === "f" || gender === "girl");
+  const isMale = !isTransgender && (gender === "male" || gender === "m" || gender === "boy");
 
+  let result;
   if (isOrphan) {
     reasons.push("Orphan child (+40)");
-    return { points: 40, tierLabel: "Orphan", isTier1or2: true, isVulnerable: true, reasons };
-  }
-  if (isSingleParent && isFemale) {
+    result = { points: 40, tierLabel: "Orphan", isTier1or2: true, isVulnerable: true, isSpecialPriority: false, reasons };
+  } else if (isSingleParent && isTransgender) {
+    reasons.push("Single-parent transgender/non-binary scholar (+38)");
+    result = { points: 38, tierLabel: "Single Parent (Transgender)", isTier1or2: true, isVulnerable: true, isSpecialPriority: true, reasons };
+  } else if (isSingleParent && isFemale) {
     reasons.push("Single-parent girl child (+34)");
-    return { points: 34, tierLabel: "Single Parent (Girl)", isTier1or2: true, isVulnerable: true, reasons };
-  }
-  if (isSingleParent && isMale) {
+    result = { points: 34, tierLabel: "Single Parent (Girl)", isTier1or2: true, isVulnerable: true, isSpecialPriority: false, reasons };
+  } else if (isTransgender) {
+    reasons.push("Transgender/non-binary scholar priority (+32)");
+    result = { points: 32, tierLabel: "Transgender", isTier1or2: true, isVulnerable: true, isSpecialPriority: true, reasons };
+  } else if (isSingleParent && isMale) {
     reasons.push("Single-parent boy (+28)");
-    return { points: 28, tierLabel: "Single Parent (Boy)", isTier1or2: false, isVulnerable: true, reasons };
-  }
-  if (isSingleParent) {
+    result = { points: 28, tierLabel: "Single Parent (Boy)", isTier1or2: false, isVulnerable: true, isSpecialPriority: false, reasons };
+  } else if (isSingleParent) {
     reasons.push("Single-parent scholar (+30)");
-    return { points: 30, tierLabel: "Single Parent", isTier1or2: false, isVulnerable: true, reasons };
-  }
-  if (isFemale) {
+    result = { points: 30, tierLabel: "Single Parent", isTier1or2: false, isVulnerable: true, isSpecialPriority: false, reasons };
+  } else if (isFemale) {
     reasons.push("Girl child (+16)");
-    return { points: 16, tierLabel: "Girl Child", isTier1or2: false, isVulnerable: false, reasons };
+    result = { points: 16, tierLabel: "Girl Child", isTier1or2: false, isVulnerable: false, isSpecialPriority: false, reasons };
+  } else {
+    reasons.push("Both parents (+10)");
+    result = { points: 10, tierLabel: "Both Parents", isTier1or2: false, isVulnerable: false, isSpecialPriority: false, reasons };
   }
-  reasons.push("Both parents (+10)");
-  return { points: 10, tierLabel: "Both Parents", isTier1or2: false, isVulnerable: false, reasons };
+
+  if (isDifferentlyAbled) {
+    const bonus = Math.min(8, 40 - result.points);
+    result.points += bonus;
+    result.isVulnerable = true;
+    result.isSpecialPriority = true;
+    result.tierLabel = `${result.tierLabel} · Differently Abled`;
+    result.reasons.push(
+      bonus > 0
+        ? `Differently abled priority (+${bonus}, capped at 40)`
+        : "Differently abled priority (already at max 40)"
+    );
+  }
+
+  return result;
 }
 
 function scoreEconomicNeed(app = {}, ext = {}, annualIncomeValue) {
@@ -171,10 +193,6 @@ function scoreEconomicNeed(app = {}, ext = {}, annualIncomeValue) {
   if (toBool(app.seven_point_five_eligible ?? ext.sevenPointFiveEligible)) {
     points += 3;
     reasons.push("7.5% Govt. school quota (+3)");
-  }
-  if (toBool(app.differently_abled ?? ext.differentlyAbled)) {
-    points += 3;
-    reasons.push("Differently abled (+3)");
   }
 
   const housing = String(app.housing_status || ext.residenceType || "").toLowerCase();
@@ -295,14 +313,20 @@ function scoreApplication(app = {}, ext = {}, annualIncomeValue) {
   let priority_rank = 3;
 
   if (academic.gateFailed) {
-    // Hard gate: Arts & Science < 75% (elevate Tier-1/2 vulnerable scholars only to Needs Review? Plan flags Rejection Suggested)
-    priority_tier = "Rejection Suggested";
-    priority_rank = 4;
-  } else if (academic.academicStatus === "low") {
-    if (family.isVulnerable && economic.isEconomicallyBackward) {
+    // Hard gate: Arts & Science < 75% — elevate priority/vulnerable categories for human review
+    if (family.isTier1or2 || family.isSpecialPriority) {
       priority_tier = "Needs Review";
       priority_rank = 3;
-      score_reasons.push("Elevated to Needs Review due to family & economic vulnerability");
+      score_reasons.push("Elevated to Needs Review due to priority category (Orphan / Single-Parent Girl / Transgender / Differently Abled)");
+    } else {
+      priority_tier = "Rejection Suggested";
+      priority_rank = 4;
+    }
+  } else if (academic.academicStatus === "low") {
+    if (family.isSpecialPriority || (family.isVulnerable && economic.isEconomicallyBackward)) {
+      priority_tier = "Needs Review";
+      priority_rank = 3;
+      score_reasons.push("Elevated to Needs Review due to family, special priority & economic vulnerability");
     } else {
       priority_tier = "Rejection Suggested";
       priority_rank = 4;
