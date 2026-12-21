@@ -10,6 +10,9 @@ const { authenticateAdminToken } = require("../middleware/adminAuthMiddleware");
 router.post("/login", adminController.adminLogin);
 
 // Admin Account & Security Settings (Protected)
+router.get("/session", authenticateAdminToken, (req, res) => {
+  res.json({ success: true, role: "admin", id: req.admin.id });
+});
 router.get("/profile", authenticateAdminToken, adminController.getAdminProfile);
 router.post("/change-password", authenticateAdminToken, adminController.changePassword);
 router.post("/change-email", authenticateAdminToken, adminController.changeEmail);

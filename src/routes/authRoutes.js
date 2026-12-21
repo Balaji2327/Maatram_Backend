@@ -2,6 +2,7 @@ const express = require("express");
 const { getMemberRole } = require("../services/membershipService");
 const { supabaseAdmin } = require("../config/supabase");
 const router = express.Router();
+const { tryPortalAdmin } = require("../controllers/adminAuthController");
 const authController = require("../controllers/authController");
 const { authenticateToken } = require("../middleware/authMiddleware");
 
@@ -16,6 +17,7 @@ router.patch("/scholar-profile", authenticateToken, scholar.loadScholar, scholar
 
 // Authentication Endpoints
 router.post("/signup", authController.signup);
+router.post("/portal-login", tryPortalAdmin, authController.memberLogin);
 router.post("/member-login", authController.memberLogin);
 router.get("/member-session", authenticateToken, async (req, res, next) => {
   try {

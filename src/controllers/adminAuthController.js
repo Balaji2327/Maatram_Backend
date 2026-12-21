@@ -10,11 +10,20 @@ const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
  * @route       POST /admin/login
  * @desc        Authenticate admin credentials (supports 2FA verification)
  */
-async function adminLogin(req, res) {
+function adminLogin(req, res) {
+  return authenticateAdmin(req, res);
+}
+
+// Only the shared portal continues to member authentication on a credential miss.
+function tryPortalAdmin(req, res, next) {
+  return authenticateAdmin(req, res, next);
+}
+
+async function authenticateAdmin(req, res, onMiss) {
   try {
     const { email, password, otp } = req.body;
 
-    if (!email || !password) {
+    if (typeof email !== "string" || !email.trim() || typeof password !== "string" || !password.trim()) {
       return res.status(400).json({
         success: false,
         message: "Admin email/username and password are required",
@@ -24,7 +33,9 @@ async function adminLogin(req, res) {
     const cleanInput = email.trim().toLowerCase();
 
     // 1. Look up administrator in database
+    if (onMiss && /^mf-[a-z0-9-]+$/i.test(cleanInput)) return onMiss();
     let admin = await AdminService.findByEmail(cleanInput);
+    if (admin && admin.email.toLowerCase() !== cleanInput) admin = null;
 
     // If username 'admin' was supplied, check against configured ADMIN_EMAIL
     if (!admin && cleanInput === "admin" && ADMIN_EMAIL) {
@@ -46,6 +57,7 @@ async function adminLogin(req, res) {
     }
 
     if (!admin) {
+      if (onMiss) return onMiss();
       return res.status(401).json({
         success: false,
         message: "Invalid admin credentials. Please check your email and password.",
@@ -62,6 +74,7 @@ async function adminLogin(req, res) {
     }
 
     if (!isPasswordValid) {
+      if (onMiss) return onMiss();
       return res.status(401).json({
         success: false,
         message: "Invalid admin credentials. Please check your email and password.",
@@ -518,6 +531,7 @@ async function listPanelistAdmins(req, res) {
 
 module.exports = {
   adminLogin,
+  tryPortalAdmin,
   getAdminProfile,
   changePassword,
   changeEmail,

@@ -90,7 +90,7 @@ class EmailService {
     const transporter = this.getTransporter();
     const to = process.env.ADMIN_EMAIL;
     if (!transporter || !to) throw new Error("Admissions email is not configured.");
-    const origin = process.env.ADMIN_PORTAL_URL || process.env.NEXT_PUBLIC_FRONTEND_URL || "http://localhost:3000";
+    const origin = process.env.STUDENT_PORTAL_URL || process.env.ADMIN_PORTAL_URL || "http://localhost:3001";
     const link = new URL("/admin/applications", origin);
     link.searchParams.set("applicantId", app.id);
     await transporter.sendMail({
