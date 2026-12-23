@@ -527,17 +527,29 @@ async function submitApplication(req, res) {
       });
     }
 
+    // Await email dispatch before responding so serverless/edge hosts don't cut it off,
+    // without failing the submission if email delivery has a transient error.
+    const [admissionsResult, receiptResult] = await Promise.allSettled([
+      EmailService.notifyAdmissions(updated),
+      EmailService.sendApplicationReceipt(updated, req.user.email || updated.email),
+    ]);
+    if (admissionsResult.status === "rejected") {
+      console.error("Admissions notification failed:", admissionsResult.reason?.message || admissionsResult.reason);
+    }
+    if (receiptResult.status === "rejected") {
+      console.error("Applicant receipt failed:", receiptResult.reason?.message || receiptResult.reason);
+    }
+
     res.status(200).json({
       success: true,
       message: "Admission application submitted successfully!",
       applicationNumber: updated.application_number,
+      emailStatus: {
+        applicantReceiptSent: receiptResult.status === "fulfilled",
+        admissionsNotified: admissionsResult.status === "fulfilled",
+      },
       data: mapDbToFormData(updated),
     });
-    // The database commit determines submission success. SMTP can finish afterwards.
-    await Promise.all([
-      EmailService.notifyAdmissions(updated).catch(err => console.error("Admissions notification failed:", err.message)),
-      EmailService.sendApplicationReceipt(updated, req.user.email).catch(err => console.error("Applicant receipt failed:", err.message)),
-    ]);
   } catch (err) {
     console.error("submitApplication error:", err);
     return res.status(500).json({

@@ -716,22 +716,35 @@ async function updateApplicationStatus(req, res) {
       return res.status(409).json({ success: false, message: "The application changed. Reopen it and try again." });
     }
 
-    // If application was rejected, send notification email to student via Resend
+    // If application was rejected, send notification email to student via Resend / SMTP
+    let rejectionEmailSent = null;
     if (status === "rejected") {
-      const studentEmail = existing?.email || directEmail || data?.email;
+      let studentEmail = (existing?.email || directEmail || data?.email || "").trim();
+      const userId = existing?.user_id || data?.user_id;
+      if (!studentEmail && userId) {
+        try {
+          const { data: userData } = await supabaseAdmin.auth.admin.getUserById(userId);
+          studentEmail = (userData?.user?.email || "").trim();
+        } catch (userErr) {
+          console.warn(`Could not look up auth email for user ${userId}:`, userErr.message);
+        }
+      }
       const studentName = existing?.full_name || directName || data?.full_name || "Applicant";
       const appNumber = existing?.application_number || data?.application_number || "MF-2025-APP";
 
       if (studentEmail) {
-        EmailService.sendApplicationRejectionEmail({
+        const mailResult = await EmailService.sendApplicationRejectionEmail({
           toEmail: studentEmail,
           studentName,
           applicationNumber: appNumber,
           rejectionReason: reason || "",
         }).catch((emailErr) => {
           console.error(`Failed to send rejection email to ${studentEmail}:`, emailErr.message);
+          return { success: false, error: emailErr.message };
         });
+        rejectionEmailSent = Boolean(mailResult?.success);
       } else {
+        rejectionEmailSent = false;
         console.warn(`⚠️ No email found for application ${id}; rejection email skipped.`);
       }
     }
@@ -739,6 +752,7 @@ async function updateApplicationStatus(req, res) {
     return res.status(200).json({
       success: true,
       message: `Application status updated to ${status}`,
+      ...(rejectionEmailSent !== null ? { emailStatus: { rejectionEmailSent } } : {}),
       data,
     });
   } catch (err) {
@@ -1040,12 +1054,34 @@ async function assignVolunteer(req, res) {
 
     updatePayload.additional_remarks = JSON.stringify(additionalRemarks);
     const data = await ApplicationModel.update(targetId, updatePayload);
+    const appRecord = data || existing || {};
+    const phaseLabel = phase === "physical" ? "Physical Verification" : "Televerification";
+    const assignedEmail = String(email || "").trim();
+
+    let volunteerEmailSent = false;
+    if (assignedEmail) {
+      const mailResult = await EmailService.sendVolunteerAssignmentEmail({
+        toEmail: assignedEmail,
+        volunteerName: name,
+        phaseLabel,
+        roleLabel: role || "Volunteer",
+        eventTitle: eventTitle || "",
+        student: appRecord,
+      }).catch((mailErr) => {
+        console.error(`Failed to send ${phaseLabel} assignment email to ${assignedEmail}:`, mailErr.message);
+        return { success: false, error: mailErr.message };
+      });
+      volunteerEmailSent = Boolean(mailResult?.success);
+    } else {
+      console.warn(`⚠️ No email provided for volunteer ${name}; ${phaseLabel} assignment email skipped.`);
+    }
 
     return res.status(200).json({
       success: true,
-      message: `Volunteer ${name} successfully assigned for ${phase === "physical" ? "Physical Verification" : "Televerification"}`,
+      message: `Volunteer ${name} successfully assigned for ${phaseLabel}`,
+      emailStatus: { volunteerEmailSent },
       data: {
-        ...(data || existing || {}),
+        ...appRecord,
         ...additionalRemarks,
         ...updatePayload,
       },
@@ -1428,9 +1464,35 @@ async function assignPanelists(req, res) {
       return res.status(409).json({ success: false, message: "The application changed. Refresh and try again." });
     }
 
+    const panelRecipients = [
+      { toEmail: updatedRemarks.panel_subadmin_email, volunteerName: updatedRemarks.panel_subadmin_name, roleLabel: "Sub-Admin Panelist" },
+      { toEmail: updatedRemarks.panel_alumni_1_email, volunteerName: updatedRemarks.panel_alumni_1_name, roleLabel: "Alumni Panelist" },
+      { toEmail: updatedRemarks.panel_alumni_2_email, volunteerName: updatedRemarks.panel_alumni_2_name, roleLabel: "Alumni Panelist" },
+    ];
+    const mailResults = await Promise.allSettled(
+      panelRecipients.map((p) =>
+        EmailService.sendVolunteerAssignmentEmail({
+          toEmail: p.toEmail,
+          volunteerName: p.volunteerName,
+          phaseLabel: "Video Call Interview (Phase 3)",
+          roleLabel: p.roleLabel,
+          meetLink,
+          meetTime,
+          student: updated || existing,
+        })
+      )
+    );
+    const sentCount = mailResults.filter((r) => r.status === "fulfilled" && r.value?.success).length;
+    mailResults.forEach((r, idx) => {
+      if (r.status === "rejected") {
+        console.error(`Failed to send Phase 3 panel email to ${panelRecipients[idx].toEmail}:`, r.reason?.message || r.reason);
+      }
+    });
+
     return res.json({
       success: true,
       message: "3-member interview panel (1 Sub-Admin + 2 Alumni) assigned successfully.",
+      emailStatus: { sentCount, totalCount: panelRecipients.length },
       data: {
         ...updated,
         ...updatedRemarks,

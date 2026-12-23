@@ -86,37 +86,186 @@ class EmailService {
     return { sent, failed: addresses.size - sent };
   }
 
+  static async sendViaResendOrSmtp({ to, subject, text, html, from }) {
+    const sender = from || process.env.FROM_EMAIL || "info@maatram.tech";
+    const recipients = (Array.isArray(to) ? to : [to])
+      .map((addr) => (typeof addr === "string" ? addr.trim() : addr?.address?.trim()))
+      .filter((addr) => addr && /^[^\s@,;<>]+@[^\s@,;<>]+$/.test(addr));
+    if (!recipients.length) throw new Error("No valid recipient email address.");
+
+    const key =
+      process.env.RESEND_API_KEY ||
+      (process.env.SMTP_PASSWORD?.startsWith("re_") ? process.env.SMTP_PASSWORD : null);
+
+    if (key) {
+      try {
+        const payload = { from: sender, to: recipients, subject, text };
+        if (html) payload.html = html;
+        const response = await fetch("https://api.resend.com/emails", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${key}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(payload),
+          signal: AbortSignal.timeout(10000),
+        });
+        const body = await response.json().catch(() => ({}));
+        if (response.ok && body.id) {
+          return { method: "resend_api", id: body.id };
+        }
+        console.warn(`Resend API error (${response.status}):`, body?.message || body);
+      } catch (apiErr) {
+        console.warn("Resend API request failed, falling back to SMTP:", apiErr.message);
+      }
+    }
+
+    const transporter = this.getTransporter({
+      connectionTimeout: 6000,
+      greetingTimeout: 6000,
+      socketTimeout: 10000,
+    });
+    if (!transporter) throw new Error("Email service is not configured (missing RESEND_API_KEY / SMTP_PASSWORD).");
+    const info = await transporter.sendMail({
+      from: sender,
+      to: recipients.length === 1 ? { name: "", address: recipients[0] } : recipients,
+      subject,
+      text,
+      ...(html ? { html } : {}),
+    });
+    return { method: "smtp", messageId: info.messageId };
+  }
+
+  /**
+   * Notify an assigned volunteer or interview panelist with the student's basic details only.
+   * Covers all phases: Televerification, Physical Verification, Video Call Interview, etc.
+   */
+  static async sendVolunteerAssignmentEmail({
+    toEmail,
+    volunteerName = "Volunteer",
+    phaseLabel = "Televerification",
+    roleLabel = "Volunteer",
+    eventTitle = "",
+    meetLink = "",
+    meetTime = "",
+    student = {},
+  }) {
+    const recipient = String(toEmail || "").trim();
+    if (!/^[^\s@,;<>]+@[^\s@,;<>]+$/.test(recipient)) {
+      throw new Error("Valid volunteer email is required.");
+    }
+
+    const portalUrl = process.env.STUDENT_PORTAL_URL || process.env.ADMIN_PORTAL_URL || "https://www.maatramites.tech";
+    const appNumber = student.application_number || student.applicationNumber || "—";
+    const studentName = student.full_name || student.fullName || "Applicant";
+    const phone = student.mobile_number || student.mobileNumber || "—";
+    const location = [student.village_town || student.villageTown, student.district].filter(Boolean).join(", ") || "—";
+    const degree = [student.preferred_degree || student.preferredDegree, student.preferred_branch || student.preferredBranch]
+      .filter(Boolean)
+      .join(" — ") || "—";
+
+    const subject = `[Maatram] New ${phaseLabel} Assignment — ${appNumber} (${studentName})`;
+    const extraLines = [];
+    if (eventTitle) extraLines.push(`Event: ${eventTitle}`);
+    if (meetLink) extraLines.push(`Google Meet Link: ${meetLink}`);
+    if (meetTime) extraLines.push(`Scheduled Time: ${meetTime}`);
+
+    const text = [
+      `Dear ${volunteerName},`,
+      `You have been assigned a new student application for ${phaseLabel} (${roleLabel}).`,
+      [
+        `Application Number: ${appNumber}`,
+        `Student Name: ${studentName}`,
+        `Mobile Number: ${phone}`,
+        `Location: ${location}`,
+        `Preferred Course: ${degree}`,
+        ...extraLines,
+      ].join("\n"),
+      `Please sign in to the Maatram portal to view details and submit your feedback: ${portalUrl}`,
+      "Note: Only basic student details are shared in this email for privacy. Thank you for volunteering with Maatram Foundation.",
+    ].join("\n\n");
+
+    const row = (label, value) =>
+      `<tr><td style="padding:8px 10px;border-bottom:1px solid #eee;color:#555;font-size:13px;width:42%"><strong>${label}</strong></td>` +
+      `<td style="padding:8px 10px;border-bottom:1px solid #eee;color:#111;font-size:13px">${value}</td></tr>`;
+
+    const html = `<div style="background:#fff;color:#161616;padding:24px 12px;font-family:Arial,sans-serif">
+      <table role="presentation" align="center" width="100%" cellpadding="0" cellspacing="0" style="max-width:540px;border:1px solid #ddd;border-top:5px solid #fabb05">
+        <tr><td style="padding:22px 24px 0;font-size:15px;font-weight:bold">Maatram Foundation</td></tr>
+        <tr><td style="padding:18px 24px 24px">
+          <h1 style="margin:0 0 10px;font-size:20px">New ${phaseLabel} Assignment</h1>
+          <p style="margin:0 0 12px;font-size:14px;line-height:1.5">Dear <strong>${volunteerName}</strong>,</p>
+          <p style="margin:0 0 16px;font-size:14px;line-height:1.5">You have been assigned to a student application for <strong>${phaseLabel}</strong> (${roleLabel}). Below are the student&rsquo;s basic details:</p>
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #e5e7eb;border-radius:6px;margin-bottom:16px">
+            ${row("Application No.", `<span style="font-family:monospace">${appNumber}</span>`)}
+            ${row("Student Name", studentName)}
+            ${row("Mobile Number", phone)}
+            ${row("Location", location)}
+            ${row("Preferred Course", degree)}
+            ${eventTitle ? row("Event", eventTitle) : ""}
+            ${meetLink ? row("Google Meet", `<a href="${meetLink}" style="color:#1d4ed8">Join Meeting</a>`) : ""}
+            ${meetTime ? row("Scheduled Time", meetTime) : ""}
+          </table>
+          <p style="margin:0 0 14px;font-size:13px;line-height:1.5">
+            Please <a href="${portalUrl}" style="color:#111;font-weight:bold">sign in to the Maatram portal</a> to proceed and submit your feedback.
+          </p>
+          <p style="margin:0;font-size:12px;color:#666">For student privacy, only basic contact and course details are included in this email.</p>
+        </td></tr>
+      </table></div>`;
+
+    const result = await this.sendViaResendOrSmtp({ to: recipient, subject, text, html });
+    console.log(`✅ ${phaseLabel} assignment email sent to ${recipient} (${result.method})`);
+    return { success: true, ...result };
+  }
+
   static async notifyAdmissions(app) {
-    const transporter = this.getTransporter();
     const to = process.env.ADMIN_EMAIL;
-    if (!transporter || !to) throw new Error("Admissions email is not configured.");
+    if (!to) throw new Error("Admissions email (ADMIN_EMAIL) is not configured.");
     const origin = process.env.STUDENT_PORTAL_URL || process.env.ADMIN_PORTAL_URL || "http://localhost:3001";
     const link = new URL("/admin/applications", origin);
     link.searchParams.set("applicantId", app.id);
-    await transporter.sendMail({
-      from: process.env.FROM_EMAIL || "info@maatram.tech", to,
+    const result = await this.sendViaResendOrSmtp({
+      to,
       subject: `Application submitted: ${app.application_number}`,
-      text: [`New admission application from ${app.full_name}.`, `Application number: ${app.application_number}`,
-        `Preferred degree: ${app.preferred_degree || "Unspecified"}`, `Review submitted form: ${link.href}`].join("\n"),
+      text: [
+        `New admission application from ${app.full_name}.`,
+        `Application number: ${app.application_number}`,
+        `Preferred degree: ${app.preferred_degree || "Unspecified"}`,
+        `Review submitted form: ${link.href}`,
+      ].join("\n"),
     });
+    console.log(`✅ Admissions notification sent to ${to} (${result.method})`);
+    return result;
   }
 
   static async sendApplicationReceipt(app, accountEmail) {
     const address = (accountEmail || app.email || "").trim();
     if (!/^[^\s@,;<>]+@[^\s@,;<>]+$/.test(address)) throw new Error("Applicant email unavailable.");
-    const transporter = this.getTransporter();
-    if (!transporter) throw new Error("SMTP is not configured.");
-    await transporter.sendMail({
-      from: process.env.FROM_EMAIL || "info@maatram.tech",
-      to: { name: "", address },
+    const greeting = app.full_name ? `Dear ${app.full_name},` : "Dear applicant,";
+    const result = await this.sendViaResendOrSmtp({
+      to: address,
       subject: "Maatram Foundation received your application",
       text: [
-        app.full_name ? `Dear ${app.full_name},` : "Dear applicant,",
+        greeting,
         `We’ve received your application for education support. Your application number is ${app.application_number}.`,
         "Our admissions team will review your application and contact you about the next steps. Please keep your application number for reference.",
         "Maatram Foundation Admissions Team",
       ].join("\n\n"),
+      html: `<div style="background:#fff;color:#161616;padding:24px 12px;font-family:Arial,sans-serif">
+        <table role="presentation" align="center" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;border:1px solid #ddd;border-top:5px solid #fabb05">
+          <tr><td style="padding:24px 24px 0;font-size:15px;font-weight:bold">Maatram Foundation</td></tr>
+          <tr><td style="padding:20px 24px 24px">
+            <h1 style="margin:0 0 12px;font-size:22px">Application Received</h1>
+            <p style="margin:0 0 12px;line-height:1.6">${greeting}</p>
+            <p style="margin:0 0 16px;line-height:1.6">We&rsquo;ve received your application for education support. Please keep your application number for future reference:</p>
+            <div style="background:#fff6d5;border:1px solid #f5d36c;padding:14px;text-align:center;font:bold 20px monospace;letter-spacing:1px">${app.application_number}</div>
+            <p style="margin:16px 0 0;line-height:1.6">Our admissions team will review your application and contact you about the next steps.</p>
+            <p style="margin:16px 0 0;font-size:14px;color:#555">Maatram Foundation Admissions Team</p>
+          </td></tr>
+        </table></div>`,
     });
+    console.log(`✅ Application receipt sent to ${address} (${result.method})`);
+    return result;
   }
 
   static getTransporter(timeouts = {}) {
@@ -330,57 +479,20 @@ Maatram Educational & Charitable Trust
 info@maatram.tech
     `.trim();
 
-    // 1. Try sending via Resend REST API first if Resend API key is available
-    const resendApiKey = process.env.SMTP_PASSWORD;
-    if (resendApiKey && resendApiKey.startsWith("re_")) {
-      try {
-        const response = await fetch("https://api.resend.com/emails", {
-          method: "POST",
-          headers: {
-            "Authorization": `Bearer ${resendApiKey}`,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            from: `"${fromName}" <${fromEmail}>`,
-            to: [toEmail],
-            subject: emailSubject,
-            text: textContent,
-            html: htmlContent,
-          }),
-        });
-
-        const result = await response.json();
-        if (response.ok && result.id) {
-          console.log(`✅ Rejection email sent to ${toEmail} via Resend API (id: ${result.id})`);
-          return { success: true, id: result.id, method: "resend_api" };
-        } else {
-          console.warn(`Resend API returned non-OK status:`, result);
-        }
-      } catch (apiErr) {
-        console.warn(`Resend API fetch failed, trying SMTP fallback:`, apiErr.message);
-      }
+    try {
+      const result = await EmailService.sendViaResendOrSmtp({
+        from: fromEmail,
+        to: toEmail,
+        subject: emailSubject,
+        text: textContent,
+        html: htmlContent,
+      });
+      console.log(`✅ Rejection email sent to ${toEmail} (${result.method})`);
+      return { success: true, ...result };
+    } catch (err) {
+      console.error(`❌ Failed to dispatch rejection email to ${toEmail}:`, err.message);
+      return { success: false, error: err.message };
     }
-
-    // 2. Fallback to Nodemailer SMTP (smtp.resend.com:587)
-    const transporter = EmailService.getTransporter();
-    if (transporter) {
-      try {
-        const info = await transporter.sendMail({
-          from: `"${fromName}" <${fromEmail}>`,
-          to: toEmail,
-          subject: emailSubject,
-          text: textContent,
-          html: htmlContent,
-        });
-        console.log(`✅ Rejection email sent to ${toEmail} via SMTP (messageId: ${info.messageId})`);
-        return { success: true, messageId: info.messageId, method: "smtp" };
-      } catch (smtpErr) {
-        console.error(`❌ Failed to dispatch rejection email to ${toEmail} via SMTP:`, smtpErr.message);
-        return { success: false, error: smtpErr.message };
-      }
-    }
-
-    return { success: false, message: "No email transporter configured" };
   }
 
   static async sendDistrictVolunteerRequest({
